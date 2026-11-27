@@ -56,9 +56,39 @@ def receive(client):
     return int(header.split()[1]), header, body
 
 
+def test_init(root):
+    config = root / "lottiex.json"
+    for args in (
+        ("--strip-prefix",),
+        ("--root",),
+        ("--api", "https://backend:8000"),
+        ("--config", "other.json"),
+    ):
+        cli("init", *args, cwd=root, success=False)
+        assert not config.exists()
+
+    cli("init", cwd=root)
+    original = config.read_bytes()
+    assert json.loads(original) == {
+        "server": {"host": "127.0.0.1", "port": 8080},
+        "static": {"enabled": True, "root": "./public", "index": "index.html"},
+    }
+    cli("check", cwd=root)
+
+    result = cli("init", "--api", "http://127.0.0.1:8000", cwd=root, success=False)
+    assert "already exists" in result.stderr
+    assert config.read_bytes() == original
+
+    config.unlink()
+    target = root / "missing-config.json"
+    config.symlink_to(target)
+    cli("init", cwd=root, success=False)
+    assert config.is_symlink() and not target.exists()
+
+
 def main():
     help_output = cli("help").stdout
-    assert "Usage:" in help_output and "  info " in help_output
+    assert "Usage:" in help_output and "  info " in help_output and "  init " in help_output
 
     info = cli("info").stdout
     assert "LottieX" in info and "Version:" in info
@@ -78,6 +108,7 @@ def main():
 
         (public / "index.html").write_bytes(b"hello")
         (public / "empty.txt").write_bytes(b"")
+        test_init(root)
 
         large = bytes(range(256)) * 8192
         (public / "large.bin").write_bytes(large)

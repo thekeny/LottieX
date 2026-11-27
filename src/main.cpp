@@ -1,14 +1,20 @@
 #include <lottiex/LottieX.hpp>
 
+#include <cerrno>
+#include <cstdio>
 #include <cstdlib>
 #include <iostream>
 #include <iterator>
 #include <string>
 #include <string_view>
+#include <system_error>
 #include <unistd.h>
+
+constexpr std::string_view init_usage = "init [--root PATH] [--api URL] [--strip-prefix]";
 
 void print_help() {
     std::cout << "LottieX " << lottiex::VERSION << "\nUsage: lttx <command>\n"
+              << "  " << init_usage << "   Create lottiex.json\n"
               << "  run [--config PATH]   Start HTTP server\n"
               << "  check [--config PATH] Validate configuration\n"
               << "  info                  Show build and project information\n"
@@ -73,6 +79,65 @@ void print_info() {
     }
 }
 
+void init_config(int argc, char* argv[]) {
+    std::string_view root;
+    std::string_view api;
+    bool strip_prefix = false;
+
+    for (int i = 2; i < argc; ++i) {
+        const std::string_view option = argv[i];
+        if (option == "--strip-prefix" && !strip_prefix) {
+            strip_prefix = true;
+            continue;
+        }
+
+        if (option == "--root" || option == "--api") {
+            auto& value = option == "--root" ? root : api;
+            if (value.empty() && i + 1 < argc) {
+                value = argv[++i];
+                if (!value.empty() && !value.starts_with("--")) continue;
+            }
+        }
+
+        throw std::runtime_error("Expected: lttx " + std::string(init_usage));
+    }
+
+    if (strip_prefix && api.empty()) {
+        throw std::runtime_error("--strip-prefix requires --api URL");
+    }
+
+    lottiex::Json config = {
+        {"server", {{"host", "127.0.0.1"}, {"port", 8080}}},
+        {"static", {{"enabled", true}, {"root", root.empty() ? "./public" : root}, {"index", "index.html"}}}
+    };
+    if (!api.empty()) {
+        lottiex::parse_upstream(api, "upstreams.api");
+        config["upstreams"] = {{"api", api}};
+        config["routes"] = lottiex::Json::array({{
+            {"path", "/api"}, {"match", "prefix"}, {"action", "proxy"},
+            {"upstream", "api"}, {"strip_prefix", strip_prefix}
+        }});
+    }
+
+    const auto contents = config.dump(4) + '\n';
+    constexpr auto path = "lottiex.json";
+    auto* file = std::fopen(path, "wx");
+    if (!file) {
+        const int error = errno;
+        if (error == EEXIST) throw std::runtime_error("lottiex.json already exists");
+        throw std::system_error(error, std::generic_category(), "Cannot create lottiex.json");
+    }
+
+    const auto written = std::fwrite(contents.data(), 1, contents.size(), file);
+    const int closed = std::fclose(file);
+    if (written != contents.size() || closed != 0) {
+        std::remove(path);
+        throw std::runtime_error("Cannot write lottiex.json");
+    }
+
+    std::cout << "Created lottiex.json\n";
+}
+
 int main(int argc, char* argv[]) {
     try {
         const std::string command = argc > 1 ? argv[1] : "help";
@@ -83,6 +148,11 @@ int main(int argc, char* argv[]) {
 
         if (command == "info" && argc == 2) {
             print_info();
+            return 0;
+        }
+
+        if (command == "init") {
+            init_config(argc, argv);
             return 0;
         }
 

@@ -49,6 +49,16 @@ lttx check
 lttx run
 ```
 
+In your project directory, use `lttx init` to create a configuration for `./public`. Use `--root PATH` if your site files are in another directory. The following commands serve a site alongside an HTTP API.
+
+```bash
+lttx init --root ./dist --api http://127.0.0.1:8000
+lttx check
+lttx run
+```
+
+The generated configuration listens on `127.0.0.1:8080` and forwards `/api/users` to the API as `/api/users`. Add `--strip-prefix` to the `init` command to forward it as `/users`. Keep your built site files in the selected static directory before running `check` or `run`. If `lottiex.json` already exists, `init` exits with an error and preserves the file.
+
 ## Configuration
 
 The supplied [`lottiex.json`](lottiex.json):
@@ -75,6 +85,7 @@ Fields in the example are required. Routing and server limits are optional. See 
 
 | Command | Purpose |
 | :--- | :--- |
+| `lttx init [--root PATH] [--api URL] [--strip-prefix]` | Create a configuration for static files and an optional API |
 | `lttx run [--config PATH]` | Start the server |
 | `lttx check [--config PATH]` | Validate configuration |
 | `lttx info` | Show the version, build mode, platform, license and project links alongside an ASCII axolotl |

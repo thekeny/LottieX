@@ -318,7 +318,37 @@ def test_streams(port, api, process):
         client.close()
 
 
+def test_init_api():
+    with tempfile.TemporaryDirectory() as directory, upstream("api") as api:
+        root = Path(directory)
+        public = root / "dist files"
+        public.mkdir()
+        (public / "index.html").write_text("site")
+        (public / "apix").write_text("static")
+        config = root / "lottiex.json"
+        port = free_port()
+
+        for flags, prefix in (((), "/api"), (("--strip-prefix",), "")):
+            cli("init", "--root", public.name, "--api", f"http://127.0.0.1:{api.server_port}",
+                *flags, cwd=root)
+            cli("check", cwd=root)
+
+            settings = json.loads(config.read_text())
+            settings["server"]["port"] = port
+            config.write_text(json.dumps(settings))
+            with running(config, "127.0.0.1", port):
+                assert request(port, "/")[2] == b"site"
+                assert request(port, "/apix")[2] == b"static"
+                status, _, body = request(port, "/api/users?x=1&x=2")
+                assert status == 200
+                assert json.loads(body)["target"] == f"{prefix}/users?x=1&x=2"
+
+            config.unlink()
+
+
 def main():
+    test_init_api()
+
     with tempfile.TemporaryDirectory() as directory, upstream("frontend") as frontend:
         public = Path(directory) / "public"
         public.mkdir()

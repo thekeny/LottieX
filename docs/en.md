@@ -98,6 +98,7 @@ Running `make` without a target builds release mode. Object files live in `build
 ## 3. CLI reference
 
 ```text
+lttx init [--root PATH] [--api URL] [--strip-prefix]
 lttx run [--config PATH]
 lttx check [--config PATH]
 lttx info
@@ -106,10 +107,15 @@ lttx help
 
 | Command | Behavior |
 | :--- | :--- |
+| `init` | Create `lottiex.json` in the current directory. Exit with an error if the path already exists |
 | `run` | Load configuration, bind the socket and start the server |
 | `check` | Read JSON, validate fields and the static root; print `Configuration OK` |
 | `info` | Show the version, build mode, platform, license and project links alongside an ASCII axolotl |
 | `help` | Print usage; also shown when invoked without arguments |
+
+`lttx init` sets the listener to `127.0.0.1:8080` and the static root to `./public` with `index.html` as the directory index. Use `--root PATH` to select another static directory. Create or populate that directory before running `check` or `run`.
+
+`lttx init --api http://127.0.0.1:8000` also proxies `/api` and its subpaths. The API URL must be an `http://` origin, with an optional port. The upstream receives `/api/users` as `/api/users` by default. Add `--strip-prefix` alongside `--api` to send `/users` instead. The query string is preserved in both cases.
 
 `--config PATH` is available only for `run` and `check`. Without it, the CLI looks for `lottiex.json` in the current working directory. A relative `PATH` is also resolved from the working directory.
 
