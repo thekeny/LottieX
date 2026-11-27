@@ -126,6 +126,8 @@ lttx run --config /srv/demo/lottiex.json
 
 Successful CLI completion returns exit code `0`; an error returns `1` and writes `lttx: ...` to stderr. `check` does not open a listening socket or verify that the port is available.
 
+Validation errors show the field path and what it accepts, for example `server.port (expected an integer from 1 to 65535)`. Array indices start at zero. A JSON syntax error uses `$` for the document and reports the byte position.
+
 ## 4. Configuration
 
 The supplied [`lottiex.json`](../lottiex.json):

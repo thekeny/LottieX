@@ -86,6 +86,51 @@ def test_init(root):
     assert config.is_symlink() and not target.exists()
 
 
+def test_config_errors(config, settings):
+    def expect_error(contents, path, expected):
+        config.write_text(contents)
+        result = cli("check", "--config", config, success=False)
+        assert f"{path} (expected {expected}" in result.stderr, result.stderr
+
+    expect_error('{"server":', "$", "valid JSON, parse error at byte")
+    expect_error("[]", "$", "a JSON object")
+    expect_error("{}", "server", "a JSON object")
+    expect_error(json.dumps({**settings, "static": []}), "static", "a JSON object")
+
+    server = settings["server"]
+    files = settings["static"]
+    missing_port = {key: value for key, value in server.items() if key != "port"}
+    expect_error(json.dumps({**settings, "server": missing_port}),
+                 "server.port", "an integer from 1 to 65535")
+
+    for field, value, expected in (
+        ("host", "localhost", "a numeric IPv4 or IPv6 address"),
+        ("host", "127.0.0.1\0bad", "a numeric IPv4 or IPv6 address"),
+        ("port", 0, "an integer from 1 to 65535"),
+        ("port", 65536, "an integer from 1 to 65535"),
+        ("port", "8080", "an integer from 1 to 65535"),
+        ("workers", -1, "an integer from 1 to 128"),
+        ("trusted_proxies", {}, "a JSON array"),
+    ):
+        contents = json.dumps({**settings, "server": {**server, field: value}})
+        expect_error(contents, f"server.{field}", expected)
+
+    for proxy in ("localhost", 42):
+        proxies = ["127.0.0.1", proxy]
+        contents = json.dumps({**settings, "server": {**server, "trusted_proxies": proxies}})
+        expect_error(contents, "server.trusted_proxies[1]", "a numeric IPv4 or IPv6 address")
+
+    for field, value, expected in (
+        ("enabled", "true", "a JSON boolean"),
+        ("root", "nonexistent", "an existing directory"),
+        ("index", "../secret", "a non-empty relative path"),
+        ("index", "/absolute", "a non-empty relative path"),
+        ("index", "", "a non-empty relative path"),
+    ):
+        contents = json.dumps({**settings, "static": {**files, field: value}})
+        expect_error(contents, f"static.{field}", expected)
+
+
 def main():
     help_output = cli("help").stdout
     assert "Usage:" in help_output and "  info " in help_output and "  init " in help_output
@@ -152,6 +197,7 @@ def main():
                 )
                 return receive(client)
 
+        test_config_errors(config, settings)
         save()
         cli("check", "--config", config)
 
@@ -237,23 +283,6 @@ def main():
             assert request()[0] == 404
             assert request(method="HEAD")[0::2] == (404, b"")
             assert request(method="POST")[0] == 405
-
-        for field, value in (
-            ("host", "localhost"),
-            ("host", "127.0.0.1\0bad"),
-            ("port", 0),
-            ("port", 65536)
-        ):
-            old = settings["server"][field]
-            settings["server"][field] = value
-            save()
-            cli("check", "--config", config, success=False)
-            settings["server"][field] = old
-
-        for index in ("../secret", "/absolute", ""):
-            settings["static"]["index"] = index
-            save()
-            cli("check", "--config", config, success=False)
 
         settings["static"]["index"] = "index.html"
         settings["server"]["host"] = "::1"

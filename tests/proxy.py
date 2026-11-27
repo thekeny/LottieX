@@ -147,18 +147,34 @@ def raw_request(port, data):
 
 
 def test_config(config, settings):
-    for field, value, message in (
-        ("upstreams", {"api": "https://backend:8000"}, "upstreams.api"),
-        ("upstreams", {"api": "http://backend:65536"}, "upstreams.api"),
-        ("upstreams", {"api": "http://user@backend"}, "upstreams.api"),
-        ("upstreams", {"api": "http://backend/path"}, "upstreams.api"),
-        ("upstreams", {"api": "http://[::1]:9000"}, "routes[2].upstream"),
-        ("routes", settings["routes"] + [settings["routes"][0]], "routes[4].path"),
-        ("unknown", True, "unknown")
+    static_route, proxy_route, *_ = settings["routes"]
+    for field, value, path, expected in (
+        ("upstreams", {"api": "https://backend:8000"}, "upstreams.api", "an HTTP origin"),
+        ("upstreams", {"api": "http://backend:65536"}, "upstreams.api",
+         "an HTTP origin with a port from 1 to 65535"),
+        ("upstreams", {"api": "http://user@backend"}, "upstreams.api", "an HTTP origin"),
+        ("upstreams", {"api": "http://backend/path"}, "upstreams.api", "an HTTP origin"),
+        ("upstreams", {"api.v1": "http://backend"}, 'upstreams["api.v1"]',
+         "a non-empty upstream name"),
+        ("upstreams", {"api": "http://[::1]:9000"}, "routes[2].upstream",
+         "the string name of an entry in 'upstreams'"),
+        ("routes", {}, "routes", "a JSON array of route objects"),
+        ("routes", [42], "routes[0]", "a JSON object"),
+        ("routes", [{**proxy_route, "match": "wildcard"}], "routes[0].match",
+         "the string 'exact' or 'prefix'"),
+        ("routes", [{**proxy_route, "action": 42}], "routes[0].action",
+         "the string 'static' or 'proxy'"),
+        ("routes", [{**proxy_route, "path": "/api/"}], "routes[0].path",
+         "'/' or a prefix path without a trailing slash"),
+        ("routes", [{**proxy_route, "path": "/"}], "routes[0].strip_prefix",
+         "false unless the route is a prefix other than '/'"),
+        ("routes", [static_route, static_route], "routes[1].path",
+         "a unique path for this match type"),
+        ("unknown", True, "unknown", "one of these field names server, static, upstreams, routes"),
     ):
         config.write_text(json.dumps({**settings, field: value}))
         result = cli("check", "--config", config, success=False)
-        assert message in result.stderr, result.stderr
+        assert f"{path} (expected {expected}" in result.stderr, result.stderr
 
     config.write_text(json.dumps(settings))
     cli("check", "--config", config)
