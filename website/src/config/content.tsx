@@ -25,8 +25,8 @@ const startSteps: StartStep[] = [
     {
         id: "run",
         label: "Запуск",
-        comment: "# В папке с lottiex.json",
-        code: "lttx check\nlttx run",
+        comment: "# В папке проекта с каталогом public/",
+        code: "lttx init\nlttx check\nlttx run",
         result: "Открой http://127.0.0.1:8080",
     },
     {
@@ -132,8 +132,8 @@ const englishStartSteps: StartStep[] = [
     {
         id: "run",
         label: "Run",
-        comment: "# In the directory containing lottiex.json",
-        code: "lttx check\nlttx run",
+        comment: "# In the project directory containing public/",
+        code: "lttx init\nlttx check\nlttx run",
         result: "Open http://127.0.0.1:8080",
     },
     {

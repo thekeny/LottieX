@@ -88,6 +88,10 @@ export function Hero() {
                         </p>
                         <p className="mb-1">
                             <span className="pr-2 text-mint">$</span>
+                            lttx init
+                        </p>
+                        <p className="mb-1">
+                            <span className="pr-2 text-mint">$</span>
                             lttx check
                         </p>
                         <p className="mb-1 text-muted">Configuration OK</p>

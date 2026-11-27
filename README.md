@@ -19,7 +19,34 @@
 
 ---
 
-LottieX serves HTML, CSS, JavaScript, images and other files from a directory of your choice. A single `lttx` executable, a `lottiex.json` configuration file and a GNU Make build are all you need to serve a static site or put multiple HTTP applications behind one address.
+## Quick start
+
+### Install
+
+```bash
+curl -fsSL https://lottiex.ru/install.sh | bash
+```
+
+The Linux x86_64 installer puts `lttx` in `~/.local/bin`. To build from a checkout, run `./scripts/install.sh`.
+
+### Serve static files and proxy `/api`
+
+Put your site in `public/` and use your running API’s URL after `--api`.
+
+```bash
+lttx init --api http://127.0.0.1:8000
+lttx run
+```
+
+Open http://localhost:8080 for the site. Requests under `/api` go to your backend. If you already have a `lottiex.json`, edit it directly.
+
+### Change the backend path
+
+Set `strip_prefix` to `true` on the `/api` route in `lottiex.json` and restart LottieX. A request to `/api/users` now reaches the backend as `/users`.
+
+### Find a proxy error
+
+In your browser’s Network tab, open the failed request and copy its response header `X-Request-Id`. In the terminal where LottieX is running, find the matching `request_id` and read the `error=` field.
 
 ## Features
 
@@ -32,32 +59,6 @@ LottieX serves HTML, CSS, JavaScript, images and other files from a directory of
 - **Concurrent requests:** 8 worker threads, a queue of up to 64 connections and 30-second read and write timeouts.
 - **Graceful shutdown:** SIGINT and SIGTERM stop new work from entering the queue and let accepted work finish.
 - **Offline builds:** cpp-httplib and nlohmann/json are bundled in the repository.
-
-## Quick start
-
-Install on Linux x86_64 with `curl`, Bash, `tar` and `sha256sum`. The script downloads the latest GitHub Release and installs `lttx` in `~/.local/bin`.
-
-```bash
-curl -fsSL https://lottiex.ru/install.sh | bash
-```
-
-The [release archive](https://github.com/thekeny/LottieX/releases/latest) also includes `lottiex.json` and a demo `public/` directory. From a local checkout, install with GNU Make and a C++20 compiler:
-
-```bash
-./scripts/install.sh
-lttx check
-lttx run
-```
-
-In your project directory, use `lttx init` to create a configuration for `./public`. Use `--root PATH` if your site files are in another directory. The following commands serve a site alongside an HTTP API.
-
-```bash
-lttx init --root ./dist --api http://127.0.0.1:8000
-lttx check
-lttx run
-```
-
-The generated configuration listens on `127.0.0.1:8080` and forwards `/api/users` to the API as `/api/users`. Add `--strip-prefix` to the `init` command to forward it as `/users`. Keep your built site files in the selected static directory before running `check` or `run`. If `lottiex.json` already exists, `init` exits with an error and preserves the file.
 
 ## Configuration
 
@@ -109,13 +110,6 @@ Run `./examples/fullstack/demo up` to build a Next.js notes app, FastAPI, Postgr
 Set your HTTP service addresses and routes in `lottiex.json`. The included Docker Compose and VM examples connect Next.js, FastAPI, PostgreSQL and Grafana. The public HTTPS variant starts Caddy for automatic certificates and keeps the LottieX port internal. [Deployment instructions](examples/reverse-proxy/README.md)
 
 ## Verification
-
-With the server running, use another terminal:
-
-```bash
-curl -i http://127.0.0.1:8080/
-curl -I http://127.0.0.1:8080/
-```
 
 Smoke tests start their own local servers:
 
