@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include <lottiex/LottieX.hpp>
 #include <lottiex/config.hpp>
 #include <lottiex/proxy.hpp>
 #include <lottiex/static.hpp>

@@ -4,7 +4,7 @@
   <p>LOTT-ee eks /ˈlɒti ɛks/</p>
   <p><strong>Route requests to your apps and serve static files from one address.</strong></p>
   <p>
-    <img src="https://img.shields.io/badge/version-0.1.0-2ea44f" alt="Version 0.1.0">
+    <img src="https://img.shields.io/badge/version-0.2.0-2ea44f" alt="Version 0.2.0">
     <img src="https://img.shields.io/badge/C%2B%2B-20-00599C?logo=cplusplus" alt="C++20">
     <img src="https://img.shields.io/badge/platform-Linux-FCC624?logo=linux&amp;logoColor=black" alt="Linux">
     <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT license"></a>
@@ -89,7 +89,7 @@ Both build modes write `build/lttx` and use separate object directories.
 
 The Pages workflow deploys the website and serves the installer at `/LottieX/install.sh`. Set **Settings → Pages → Build and deployment → Source** to **GitHub Actions** to enable deployment.
 
-To publish a release, sign in with GitHub CLI using `gh auth login`, commit the desired version in `includes/lottiex/http.hpp` on `master`, and run `./scripts/release.sh`. The script pushes `master` and the matching `vX.Y.Z` tag to `origin` and requests the GitHub Actions workflow that builds, tests, and publishes the Linux x86_64 archive. Use `./scripts/release.sh --package` to build the archive and checksum locally in `build/release-assets/`.
+To publish a release, sign in with GitHub CLI using `gh auth login`, commit the desired version in `includes/lottiex/LottieX.hpp` on `master`, and run `./scripts/release.sh`. The script pushes `master` and the matching `vX.Y.Z` tag to `origin` and requests the GitHub Actions workflow that builds, tests, and publishes the Linux x86_64 archive. Use `./scripts/release.sh --package` to build the archive and checksum locally in `build/release-assets/`.
 
 ## Deploy a stack on one VM
 

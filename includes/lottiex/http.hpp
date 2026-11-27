@@ -10,8 +10,6 @@
 
 namespace lottiex {
 
-inline constexpr const char* VERSION = "0.1.0";
-
 inline std::string lower(std::string value) {
     for (auto& c : value) {
         c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
