@@ -3,11 +3,13 @@
 #include <cerrno>
 #include <cstdio>
 #include <cstdlib>
+#include <fstream>
 #include <iostream>
 #include <iterator>
 #include <string>
 #include <string_view>
 #include <system_error>
+#include <sys/utsname.h>
 #include <unistd.h>
 
 constexpr std::string_view init_usage = "init [--root PATH] [--api URL] [--strip-prefix]";
@@ -19,6 +21,56 @@ void print_help() {
               << "  check [--config PATH] Validate configuration\n"
               << "  info                  Show build and project information\n"
               << "  help                  Show help\n";
+}
+
+static std::string parse_os_release_value(std::string_view value) {
+    const auto end = value.find_last_not_of(" \t\r");
+    if (end == std::string_view::npos) return {};
+    value = value.substr(0, end + 1);
+
+    const char quote = value.front();
+    if (quote == '\'' || quote == '"') {
+        if (value.size() < 2 || value.back() != quote) return {};
+        value.remove_prefix(1);
+        value.remove_suffix(1);
+    }
+
+    std::string result;
+    for (std::size_t i = 0; i < value.size(); ++i) {
+        if (value[i] == '\\' && i + 1 < value.size() && quote != '\'' &&
+            (quote != '"' || std::string_view{"\\\"$`"}.find(value[i + 1]) != std::string_view::npos)) {
+            ++i;
+        }
+        result += value[i];
+    }
+    return result;
+}
+
+static std::string platform_name() {
+    std::ifstream release("/etc/os-release");
+    if (!release) release.open("/usr/lib/os-release");
+
+    std::string name;
+    std::string version_id;
+    std::string version;
+    std::string pretty_name;
+    for (std::string line; std::getline(release, line);) {
+        const std::string_view entry = line;
+        const auto separator = entry.find('=');
+        if (separator == std::string_view::npos) continue;
+
+        const auto key = entry.substr(0, separator);
+        const auto value = entry.substr(separator + 1);
+        if (key == "NAME") name = parse_os_release_value(value);
+        if (key == "VERSION_ID") version_id = parse_os_release_value(value);
+        if (key == "VERSION") version = parse_os_release_value(value);
+        if (key == "PRETTY_NAME") pretty_name = parse_os_release_value(value);
+    }
+
+    if (!name.empty() && !version_id.empty()) return name + ' ' + version_id;
+    if (!pretty_name.empty()) return pretty_name;
+    if (!name.empty() && !version.empty()) return name + ' ' + version;
+    return name.empty() ? "Linux" : name;
 }
 
 void print_info() {
@@ -33,13 +85,22 @@ void print_info() {
         std::string_view label;
         std::string_view value;
     };
+
+    auto platform = platform_name();
+    struct utsname system_info {};
+    if (uname(&system_info) == 0) {
+        platform += " (kernel ";
+        platform += system_info.release;
+        platform += ')';
+    }
+
     // Each symbol represents one pixel of public/icon.png, without the transparent margins.
-    constexpr InfoRow rows[] = {
+    const InfoRow rows[] = {
         {" +        :",  "",           "LottieX"},
         {" + ++#+:: +", "",           "-------"},
         {"  ::+##++:",  "Version:  ", lottiex::VERSION},
         {"+ ++#@@##+ :", "Build:    ", build},
-        {" ++#@@@@#+:", "Platform: ", "Linux"},
+        {" ++#@@@@#+:", "Platform: ", platform},
         {": o#*OOo#O +", "License:  ", "MIT"},
         {"  :+###+++",  "Website:  ", "https://lottiex.ru"},
         {" + :+++:: +", "GitHub:   ", "https://github.com/thekeny/LottieX"},
