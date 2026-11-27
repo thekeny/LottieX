@@ -38,7 +38,7 @@ LottieX serves HTML, CSS, JavaScript, images and other files from a directory of
 Install on Linux x86_64 with `curl`, Bash, `tar` and `sha256sum`. The script downloads the latest GitHub Release and installs `lttx` in `~/.local/bin`.
 
 ```bash
-curl -fsSL https://thekeny.github.io/LottieX/install.sh | bash
+curl -fsSL https://lottiex.ru/install.sh | bash
 ```
 
 The [release archive](https://github.com/thekeny/LottieX/releases/latest) also includes `lottiex.json` and a demo `public/` directory. From a local checkout, install with GNU Make and a C++20 compiler:
@@ -77,7 +77,7 @@ Fields in the example are required. Routing and server limits are optional. See 
 | :--- | :--- |
 | `lttx run [--config PATH]` | Start the server |
 | `lttx check [--config PATH]` | Validate configuration |
-| `lttx version` | Show the version |
+| `lttx info` | Show the version, build mode, platform, license and project links alongside an ASCII axolotl |
 | `lttx help` | Show usage; also displayed when invoked without arguments |
 | `make release` | Build with `-O2 -DNDEBUG` |
 | `make debug` | Build with `-O0 -g` |

@@ -57,8 +57,17 @@ def receive(client):
 
 
 def main():
-    assert "Usage:" in cli("help").stdout
-    assert "LottieX" in cli("version").stdout
+    help_output = cli("help").stdout
+    assert "Usage:" in help_output and "  info " in help_output
+
+    info = cli("info").stdout
+    assert "LottieX" in info and "Version:" in info
+    assert "https://lottiex.ru" in info
+    assert "https://github.com/thekeny/LottieX" in info
+    assert "\x1b" not in info
+
+    cli("version", success=False)
+    cli("info", "extra", success=False)
     cli("unknown", success=False)
     cli("run", "--config", success=False)
 

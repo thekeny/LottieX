@@ -49,7 +49,7 @@ The project uses GNU Make, [cpp-httplib](https://github.com/yhirose/cpp-httplib)
 On Linux x86_64, with `curl`, Bash, `tar` and `sha256sum`:
 
 ```bash
-curl -fsSL https://thekeny.github.io/LottieX/install.sh | bash
+curl -fsSL https://lottiex.ru/install.sh | bash
 ```
 
 Or from the project root:
@@ -69,7 +69,7 @@ Use `lttx` from any directory. The `run` and `check` commands require a local `l
 With curl and a custom prefix:
 
 ```bash
-curl -fsSL https://thekeny.github.io/LottieX/install.sh | bash -s -- --prefix "$HOME/.local"
+curl -fsSL https://lottiex.ru/install.sh | bash -s -- --prefix "$HOME/.local"
 ```
 
 ### Build without installation
@@ -100,7 +100,7 @@ Running `make` without a target builds release mode. Object files live in `build
 ```text
 lttx run [--config PATH]
 lttx check [--config PATH]
-lttx version
+lttx info
 lttx help
 ```
 
@@ -108,7 +108,7 @@ lttx help
 | :--- | :--- |
 | `run` | Load configuration, bind the socket and start the server |
 | `check` | Read JSON, validate fields and the static root; print `Configuration OK` |
-| `version` | Print `LottieX 0.1.0` |
+| `info` | Show the version, build mode, platform, license and project links alongside an ASCII axolotl |
 | `help` | Print usage; also shown when invoked without arguments |
 
 `--config PATH` is available only for `run` and `check`. Without it, the CLI looks for `lottiex.json` in the current working directory. A relative `PATH` is also resolved from the working directory.

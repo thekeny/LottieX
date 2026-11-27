@@ -49,7 +49,7 @@
 Для Linux x86_64 понадобятся `curl`, Bash, `tar` и `sha256sum`:
 
 ```bash
-curl -fsSL https://thekeny.github.io/LottieX/install.sh | bash
+curl -fsSL https://lottiex.ru/install.sh | bash
 ```
 
 Или из корня проекта:
@@ -69,7 +69,7 @@ lttx run
 Установка через curl с выбором каталога:
 
 ```bash
-curl -fsSL https://thekeny.github.io/LottieX/install.sh | bash -s -- --prefix "$HOME/.local"
+curl -fsSL https://lottiex.ru/install.sh | bash -s -- --prefix "$HOME/.local"
 ```
 
 ### Сборка без установки
@@ -100,7 +100,7 @@ make clean            # удалить объектные файлы и build/lt
 ```text
 lttx run [--config PATH]
 lttx check [--config PATH]
-lttx version
+lttx info
 lttx help
 ```
 
@@ -108,7 +108,7 @@ lttx help
 | :--- | :--- |
 | `run` | Загрузить конфигурацию, привязать сокет и запустить сервер |
 | `check` | Прочитать JSON, проверить поля и статический корень; вывести `Configuration OK` |
-| `version` | Вывести `LottieX 0.1.0` |
+| `info` | Показать версию, режим сборки, платформу, лицензию и ссылки проекта рядом с ASCII-аксолотлем |
 | `help` | Вывести справку; используется и при запуске без аргументов |
 
 `--config PATH` доступен только для `run` и `check`. Без него ищется `lottiex.json` в текущей рабочей директории. Относительный `PATH` также отсчитывается от рабочей директории.

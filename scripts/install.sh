@@ -4,7 +4,7 @@ set -euo pipefail
 usage() {
     cat <<'EOF'
 Usage: ./scripts/install.sh [--prefix PATH]
-       curl -fsSL https://thekeny.github.io/LottieX/install.sh | bash
+       curl -fsSL https://lottiex.ru/install.sh | bash
 
 Install the lttx command on Linux.
 Default prefix: $HOME/.local (override with PREFIX or --prefix).
@@ -112,5 +112,5 @@ case ":${PATH:-}:" in
         printf 'export PATH=%q:"$PATH"\n' "$bin_dir"
         ;;
 esac
-printf 'Try: lttx version\n'
+printf 'Try: lttx info\n'
 printf 'Run from a directory containing lottiex.json, or use lttx run --config /path/to/lottiex.json\n'
