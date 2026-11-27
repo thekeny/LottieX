@@ -123,6 +123,14 @@ python3 tests/proxy.py
 make release
 ```
 
+Both HTTP suites run on pull requests. The release workflow verifies the Linux x86_64 archive on clean Debian before publishing it.
+
+## Benchmarks
+
+![Successful requests per second for LottieX and Nginx, serving a file and proxying an API with 1 and 8 clients](website/public/benchmarks/throughput.png)
+
+[Full results and methodology](docs/en.md#comparison-with-nginx) · [Результаты и методика](docs/ru.md#сравнение-с-nginx)
+
 ## Scope
 
 LottieX serves and proxies HTTP/1.1, with one request per connection. A directory index comes from `static.index` and missing files return 404. Caddy handles public TLS in the deployment example. The HTTP proxy supports SSR and SSE. Applications that use Grafana Live require WebSocket support.

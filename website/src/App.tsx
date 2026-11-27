@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Toaster } from "react-hot-toast";
 import { About } from "./components/About";
+import { Benchmarks } from "./components/Benchmarks";
 import { Closing } from "./components/Closing";
 import { Config } from "./components/Config";
 import { Faq } from "./components/Faq";
@@ -44,6 +45,7 @@ function App() {
                 <About />
                 <Start />
                 <Config />
+                <Benchmarks />
                 <Faq />
                 <Partners />
                 <Closing />

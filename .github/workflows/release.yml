@@ -57,8 +57,31 @@ jobs:
           path: build/release-assets/
           if-no-files-found: error
 
-  publish:
+  verify-archive:
     needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.build.outputs.commit }}
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: linux-x86_64
+          path: release-assets
+      - name: Verify the archive on clean Debian x86_64
+        run: |
+          docker build --platform linux/amd64 -t lottiex-archive-test - <<'DOCKERFILE'
+          FROM debian:bookworm-slim
+          RUN apt-get update && apt-get install -y --no-install-recommends python3 libstdc++6 && rm -rf /var/lib/apt/lists/*
+          DOCKERFILE
+          docker run --rm --network none --user 65532:65532 \
+            --mount "type=bind,source=$PWD/release-assets,target=/release,readonly" \
+            --mount "type=bind,source=$PWD/tests/release_archive.py,target=/verify.py,readonly" \
+            lottiex-archive-test timeout 300s python3 /verify.py /release
+
+  publish:
+    needs: [build, verify-archive]
     runs-on: ubuntu-latest
     permissions:
       contents: write

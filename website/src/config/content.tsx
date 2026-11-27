@@ -280,6 +280,16 @@ const russian = {
         selected: "Текст выделен. Нажми Ctrl+C для копирования.",
         failed: "Не удалось скопировать текст.",
     },
+    benchmarks: {
+        heading: "LottieX и Nginx",
+        intro: "Раздача файла и проксирование API при 1 и 8 параллельных клиентах.",
+        details: "Методика и результаты",
+        metricsLabel: "Метрики сравнения",
+        metrics: ["Запросы/с", "Задержка p95", "Память", "Ошибки"],
+        previous: "Предыдущий график",
+        next: "Следующий график",
+        open: "Открыть полноразмерный график",
+    },
     faq: {
         heading: "Вопросы при запуске",
         items: faqItems,
@@ -362,6 +372,16 @@ const english: typeof russian = {
         button: "Copy",
         selected: "Text selected. Press Ctrl+C to copy it.",
         failed: "Could not copy the text.",
+    },
+    benchmarks: {
+        heading: "LottieX and Nginx",
+        intro: "Serving a file and proxying an API with 1 and 8 concurrent clients.",
+        details: "Method and results",
+        metricsLabel: "Benchmark metrics",
+        metrics: ["Requests/s", "p95 latency", "Memory", "Errors"],
+        previous: "Previous chart",
+        next: "Next chart",
+        open: "Open full-size chart",
     },
     faq: {
         heading: "Common setup questions",

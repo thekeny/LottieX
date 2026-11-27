@@ -85,7 +85,7 @@ else
         (cd -- "$download_dir" && sha256sum -c --strict SHA256SUMS)
         tar -xzf "$download_dir/$archive" -C "$download_dir" lttx
         binary=$download_dir/lttx
-        "$binary" version || fail 'the release binary could not run on this system'
+        "$binary" info >/dev/null || fail 'the release binary could not run on this system'
     else
         printf 'Downloading LottieX sources from GitHub...\n'
         curl -fsSL https://codeload.github.com/thekeny/LottieX/tar.gz/refs/heads/master \

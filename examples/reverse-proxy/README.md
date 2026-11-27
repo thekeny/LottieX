@@ -47,6 +47,65 @@ curl -I https://demo.example.com/
 
 Caddy obtains and renews certificates with ACME, redirects HTTP to HTTPS and forwards requests to LottieX on the Compose network. LottieX trusts forwarded headers from Caddy at `172.29.251.2` on the dedicated `edge` network. If your virtual machine already uses that subnet, update the subnet, Caddy address and `trusted_proxies` entry together. To troubleshoot certificate issuance, run `docker compose -f compose.yaml -f compose.https.yaml logs caddy`. [Caddy Automatic HTTPS](https://caddyserver.com/docs/automatic-https)
 
+### Verify HTTPS, static files and the API
+
+On the VM, add a temporary exact route so the check exercises LottieX's static file handler. Run this from the Compose directory with Bash and Python 3.
+
+```bash
+export LTTX_VERIFY_DIR=$(mktemp -d)
+mkdir "$LTTX_VERIFY_DIR/public"
+chmod 755 "$LTTX_VERIFY_DIR" "$LTTX_VERIFY_DIR/public"
+printf 'LottieX HTTPS static check\n' > "$LTTX_VERIFY_DIR/public/__lottiex_verify.txt"
+
+python3 - "$LTTX_VERIFY_DIR" <<'PY'
+import json
+from pathlib import Path
+import sys
+
+config = json.loads(Path("lottiex.compose.json").read_text())
+config["static"]["enabled"] = True
+config["static"]["root"] = "./public"
+config["routes"].insert(0, {"path": "/__lottiex_verify.txt", "match": "exact", "action": "static"})
+target = Path(sys.argv[1]) / "lottiex.json"
+target.write_text(json.dumps(config), encoding="utf-8")
+PY
+chmod 644 "$LTTX_VERIFY_DIR/lottiex.json" "$LTTX_VERIFY_DIR/public/__lottiex_verify.txt"
+
+cat > "$LTTX_VERIFY_DIR/compose.verify.yaml" <<'YAML'
+services:
+  lottiex:
+    volumes:
+      - ${LTTX_VERIFY_DIR:?}/lottiex.json:/etc/lottiex/lottiex.json:ro
+      - ${LTTX_VERIFY_DIR:?}/public:/etc/lottiex/public:ro
+YAML
+
+docker compose -f compose.yaml -f compose.https.yaml -f "$LTTX_VERIFY_DIR/compose.verify.yaml" config --quiet
+docker compose -f compose.yaml -f compose.https.yaml -f "$LTTX_VERIFY_DIR/compose.verify.yaml" up -d --build
+```
+
+From a machine outside the VM's network, set `DOMAIN` to your public hostname. The API example assumes your backend returns exactly `{"status":"ready"}` at `/health`. Use a read-only endpoint and its expected body for your application.
+
+```bash
+(
+set -e
+DOMAIN=demo.example.com
+test "$(curl -fsS -o /dev/null -w '%{http_code} %{redirect_url}' "http://$DOMAIN/__lottiex_verify.txt")" = \
+  "308 https://$DOMAIN/__lottiex_verify.txt"
+
+openssl s_client -connect "$DOMAIN:443" -servername "$DOMAIN" \
+  -verify_hostname "$DOMAIN" -verify_return_error -brief </dev/null
+
+probe=$(mktemp)
+trap 'rm -f "$probe"' EXIT
+test "$(curl -fsS -o "$probe" -w '%{http_code}' "https://$DOMAIN/__lottiex_verify.txt")" = 200
+cmp "$probe" <(printf 'LottieX HTTPS static check\n')
+test "$(curl -fsS -o "$probe" -w '%{http_code}' "https://$DOMAIN/api/health")" = 200
+cmp "$probe" <(printf '%s' '{"status":"ready"}')
+)
+```
+
+Record the hostname, verification date and outcomes. On the VM, restore the original configuration with `docker compose -f compose.yaml -f compose.https.yaml up -d --force-recreate lottiex`.
+
 ## Running services without Docker
 
 Bind the services to loopback. In this example, Next.js listens on `127.0.0.1:3000`, FastAPI on `127.0.0.1:8000` and Grafana on `127.0.0.1:3001`. Set Grafana's `root_url` to the public URL ending in `/grafana/` and set `serve_from_sub_path = true`. [Running Grafana behind a reverse proxy](https://grafana.com/tutorials/run-grafana-behind-a-proxy/)
