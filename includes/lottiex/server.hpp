@@ -11,58 +11,93 @@
 #include <atomic>
 #include <cerrno>
 #include <csignal>
+#include <condition_variable>
 #include <iostream>
 #include <mutex>
 #include <pthread.h>
 #include <syncstream>
 #include <thread>
+#include <vector>
 
 namespace lottiex {
 
 class Server {
     ServerConfig config;
     std::mutex requests_mutex;
-    std::size_t pending_requests = 0;
+    std::atomic<std::size_t> pending_requests = 0;
     bool draining = false;
     Listener server;
     class RequestQueue : public httplib::TaskQueue {
         Server& owner;
-        httplib::ThreadPool workers;
+        std::vector<std::function<void()>> jobs;
+        std::vector<std::jthread> workers;
+        std::condition_variable ready;
+        std::size_t head = 0;
+        std::size_t queued = 0;
+        bool closed = false;
 
-    public:
-        explicit RequestQueue(Server& server)
-            : owner(server), workers(server.config.workers, server.config.workers, server.config.queue) {}
+        void work() {
+            while (true) {
+                std::function<void()> job;
+                {
+                    std::unique_lock lock(owner.requests_mutex);
+                    ready.wait(lock, [this] { return queued || closed; });
+                    if (!queued) return;
 
-        bool enqueue(std::function<void()> job) override {
-            std::lock_guard lock(owner.requests_mutex);
+                    job = std::move(jobs[head]);
+                    head = (head + 1) % jobs.size();
+                    --queued;
+                }
 
-            if (owner.draining) return false;
+                struct Completion {
+                    Server& owner;
 
-            ++owner.pending_requests;
+                    ~Completion() { --owner.pending_requests; }
+                } completion{owner};
 
-            try {
-                if (workers.enqueue([this, job = std::move(job)] {
-                    struct Completion {
-                        Server& owner;
-
-                        ~Completion() {
-                            std::lock_guard lock(owner.requests_mutex);
-                            --owner.pending_requests;
-                        }
-                    } completion{owner};
-
-                    job();
-                })) return true;
-            } catch (...) {
-                --owner.pending_requests;
-                throw;
+                job();
             }
-
-            --owner.pending_requests;
-            return false;
         }
 
-        void shutdown() override { workers.shutdown(); }
+    public:
+        explicit RequestQueue(Server& server) : owner(server), jobs(server.config.queue) {
+            workers.reserve(server.config.workers);
+            try {
+                for (unsigned i = 0; i < server.config.workers; ++i) {
+                    workers.emplace_back([this] { work(); });
+                }
+            } catch (...) {
+                shutdown();
+                throw;
+            }
+        }
+
+        ~RequestQueue() override { shutdown(); }
+
+        bool enqueue(std::function<void()> job) override {
+            {
+                std::lock_guard lock(owner.requests_mutex);
+                if (owner.draining || closed || queued == jobs.size()) return false;
+
+                jobs[(head + queued) % jobs.size()] = std::move(job);
+                ++queued;
+                ++owner.pending_requests;
+            }
+
+            ready.notify_one();
+            return true;
+        }
+
+        void shutdown() override {
+            {
+                std::lock_guard lock(owner.requests_mutex);
+                if (closed) return;
+                closed = true;
+            }
+
+            ready.notify_all();
+            workers.clear();
+        }
     };
 
     void handle(const httplib::Request& request, httplib::Response& response) {
@@ -107,19 +142,21 @@ class Server {
 
         if (proxy) return proxy_request(server, config, *route, request, response, connection);
 
-        serve_static(config, decoded, response, connection);
+        serve_static(config, decoded, request, response, connection);
     }
 
 public:
-    explicit Server(ServerConfig settings) : config(std::move(settings)) {
+    explicit Server(ServerConfig settings) : config(std::move(settings)),
+        server(config.upstreams.empty() ? 0 : 2 * config.workers) {
         server.new_task_queue = [this] { return new RequestQueue(*this); };
 
         server.set_socket_options([](socket_t socket) {
             httplib::set_socket_opt(socket, SOL_SOCKET, SO_REUSEADDR, 1);
+            httplib::set_socket_opt(socket, IPPROTO_TCP, TCP_DEFER_ACCEPT, 1);
         });
 
         server.set_address_family(config.host.find(':') == std::string::npos ? AF_INET : AF_INET6);
-        server.set_default_headers({{"Server", "LottieX"}, {"Connection", "close"}});
+        server.set_default_headers({{"Server", "LottieX"}});
 
         server.set_read_timeout(config.client_read_seconds);
         server.set_write_timeout(config.client_write_seconds);
@@ -135,26 +172,20 @@ public:
 
         server.set_pre_routing_handler([this](const httplib::Request& request, httplib::Response& response) {
             handle(request, response);
+            if (response.status < 400) Listener::connection().record(request, response);
             return httplib::Server::HandlerResponse::Handled;
         });
 
-        server.set_error_handler([](const httplib::Request&, httplib::Response& response) {
-            const auto& connection = Listener::connection();
+        server.set_error_handler([](const httplib::Request& request, httplib::Response& response) {
+            auto& connection = Listener::connection();
             if (!response.has_header("X-Request-Id")) response.set_header("X-Request-Id", connection.id);
             if (!connection.proxied && response.body.empty()) respond(response, response.status);
+            connection.record(request, response);
         });
 
         server.set_exception_handler([](const httplib::Request&, httplib::Response& response, std::exception_ptr) {
             std::osyncstream(std::cerr) << "request_id=" << Listener::connection().id << " request handler failed\n";
             respond(response, 500);
-        });
-
-        server.set_logger([](const httplib::Request& request, const httplib::Response& response) {
-            auto& connection = Listener::connection();
-            connection.method = request.method;
-            connection.path = request.target.substr(0, request.target.find('?'));
-            connection.status = response.status;
-            if (request.method != "HEAD") connection.bytes = response.body.size();
         });
     }
 

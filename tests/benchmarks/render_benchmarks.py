@@ -46,8 +46,8 @@ def chart(template, title, subtitle, footer, groups, label, empty_max):
     )
 
 
-def decimal(value, places):
-    return f"{value:.{places}f}".rstrip("0").rstrip(".")
+def milliseconds(value):
+    return f"{value:.3f}".rstrip("0").rstrip(".")
 
 
 def main():
@@ -64,13 +64,16 @@ def main():
     template = Template(Path(__file__).with_name("benchmark_chart.html").read_text(encoding="utf-8"))
     meta = report["metadata"]
     workload = meta["workload"]
-    footer = f'{workload["http"]} · {workload["requests_per_client"]:,} requests per client per run'
+    footer = (
+        f'{workload["http"]} · {workload["requests_per_client"]:,} requests per client per run '
+        f'· median of {workload["runs"]} runs'
+    )
     rows = {(row["path"], row["clients"], row["server"]): row for row in report["results"]}
     charts = (
         ("throughput", "Throughput", "Successful requests per second", "median_rps", lambda x: f"{x:,.0f}", 4),
-        ("latency", "p95 latency", "Milliseconds per successful request", "median_p95_ms", lambda x: decimal(x, 3), 1),
+        ("latency", "p95 latency", "Milliseconds per successful request", "median_p95_ms", milliseconds, 1),
+        ("tail-latency", "p99 latency", "Milliseconds per successful request", "median_p99_ms", milliseconds, 1),
         ("memory", "Memory", "Process tree PSS in MiB", "median_peak_pss_kib", lambda x: f"{x:.2f}", 4),
-        ("errors", "Request errors", "Percentage of all requests", "error_rate_percent", lambda x: decimal(x, 5), 1),
     )
 
     args.output.mkdir(parents=True, exist_ok=True)
@@ -92,8 +95,7 @@ def main():
                 detail = "1 client" if clients == 1 else f"{clients} clients"
                 groups.append((name, detail, values))
 
-        aggregation = "all runs" if filename == "errors" else f'median of {workload["runs"]} runs'
-        html = chart(template, title, subtitle, f"{footer} · {aggregation}", groups, label, empty_max)
+        html = chart(template, title, subtitle, footer, groups, label, empty_max)
         path = args.output / f"{filename}.html"
         path.write_text(html, encoding="utf-8")
 

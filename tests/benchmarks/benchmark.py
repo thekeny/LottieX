@@ -17,11 +17,14 @@ import re
 import signal
 import statistics
 import subprocess
+import sys
 import tarfile
 import tempfile
 import threading
 import time
 from urllib.parse import urlsplit
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from common import BINARY
 from proxy import free_port
@@ -82,16 +85,20 @@ def measure(pool, port, path, expected, clients, requests, pid=None):
         errors += failures
 
     latencies.sort()
-    p95 = latencies[math.ceil(len(latencies) * 0.95) - 1] if latencies else None
     return {
         "attempts": clients * requests,
         "elapsed_seconds": elapsed,
         "requests_per_second": len(latencies) / elapsed,
-        "p95_ms": p95,
+        "p95_ms": percentile(latencies, 0.95),
+        "p99_ms": percentile(latencies, 0.99),
         "errors": errors,
         "peak_pss_kib": max(memory, default=None),
         "pss_samples": len(memory),
     }
+
+
+def percentile(sorted_values, fraction):
+    return sorted_values[math.ceil(len(sorted_values) * fraction) - 1] if sorted_values else None
 
 
 def memory_kib(pid):
@@ -272,7 +279,7 @@ def main():
         "python": platform.python_version(),
         "versions": {"lottiex": version, "lottiex_build": build, "nginx": nginx_version, "nginx_build": nginx_build},
         "settings": {
-            "lottiex": {"workers": 8, "queue": 64, "keep_alive": False},
+            "lottiex": {"workers": 8, "queue": 64, "keep_alive": False, "tcp_defer_accept_seconds": 1},
             "nginx": {"worker_processes": 8, "worker_connections": 256, "sendfile": True,
                       "keep_alive": False, "proxy_buffering": False, "proxy_next_upstream": False},
             "both": {"access_log": "/dev/null", "client_timeout_seconds": 30,
@@ -346,6 +353,7 @@ def main():
                             "server": name, "path": path, "clients": clients, "body_bytes": len(expected),
                             "median_rps": statistics.median(sample["requests_per_second"] for sample in samples),
                             "median_p95_ms": median_metric(samples, "p95_ms"),
+                            "median_p99_ms": median_metric(samples, "p99_ms"),
                             "median_peak_pss_kib": median_metric(samples, "peak_pss_kib"),
                             "error_rate_percent": 100 * error_count / attempts,
                             "errors": error_count,

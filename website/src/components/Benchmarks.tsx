@@ -4,7 +4,7 @@ import { useLanguage } from "../config/language";
 import { REPOSITORY } from "../config/links";
 import { cn } from "../lib/cn";
 
-const charts = ["throughput", "latency", "memory", "errors"] as const;
+const charts = ["throughput", "latency", "tail-latency", "memory"] as const;
 const control = "min-h-11 border border-line px-3 text-sm hover:border-mint";
 
 export function Benchmarks() {

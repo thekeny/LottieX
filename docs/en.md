@@ -335,44 +335,44 @@ Tests start real local servers and create temporary files and symlinks. They cov
 
 ### Comparison with Nginx
 
-Measured on 27 November 2026 on CachyOS x86_64 (Linux 7.3.5, Intel Core i5-11400H, 12 logical CPUs). LottieX 0.2.0 uses the default Release build (`-O2 -DNDEBUG`). Nginx 1.30.8 was built with the default `./configure` options. Both used GCC 16.2.1. The LottieX archive from this benchmark is 298,343 bytes (291.35 KiB).
+Measured on 27 November 2026 on CachyOS x86_64 (Linux 7.3.5, Intel Core i5-11400H, 12 logical CPUs). LottieX 0.2.0 uses the default Release build (`-O2 -DNDEBUG`). Nginx 1.30.8 was built with the default `./configure` options. Both used GCC 16.2.1. The LottieX archive from this benchmark is 302,767 bytes (295.67 KiB).
 
 ![Throughput for static file and API proxy requests with 1 and 8 clients](../website/public/benchmarks/throughput.png)
 
 ![p95 latency for the same scenarios](../website/public/benchmarks/latency.png)
 
+![p99 latency for the same scenarios](../website/public/benchmarks/tail-latency.png)
+
 ![Process-tree PSS at idle and during requests](../website/public/benchmarks/memory.png)
 
-![Request error rate for the same scenarios](../website/public/benchmarks/errors.png)
-
-| Scenario | Server | Requests/s | p95, ms | PSS, MiB | Errors |
-| :--- | :--- | ---: | ---: | ---: | ---: |
-| Idle | LottieX | — | — | 1.00 | — |
-| Idle | Nginx | — | — | 3.01 | — |
-| Static, 1 client | LottieX | 4,486 | 0.357 | 1.42 | 0% |
-| Static, 1 client | Nginx | 5,112 | 0.320 | 3.29 | 0% |
-| Static, 8 clients | LottieX | 14,951 | 0.843 | 1.42 | 0% |
-| Static, 8 clients | Nginx | 16,856 | 0.754 | 3.29 | 0% |
-| API, 1 client | LottieX | 1,675 | 0.846 | 1.45 | 0% |
-| API, 1 client | Nginx | 1,755 | 0.832 | 3.35 | 0% |
-| API, 8 clients | LottieX | 2,886 | 3.767 | 1.45 | 0% |
-| API, 8 clients | Nginx | 2,851 | 3.817 | 3.85 | 0% |
+| Scenario | Server | Requests/s | p95, ms | p99, ms | PSS, MiB | Errors |
+| :--- | :--- | ---: | ---: | ---: | ---: | ---: |
+| Idle | LottieX | — | — | — | 0.99 | — |
+| Idle | Nginx | — | — | — | 3.01 | — |
+| Static, 1 client | LottieX | 4,416 | 0.367 | 0.501 | 1.36 | 0% |
+| Static, 1 client | Nginx | 5,574 | 0.311 | 0.432 | 3.29 | 0% |
+| Static, 8 clients | LottieX | 20,313 | 0.521 | 0.832 | 1.36 | 0% |
+| Static, 8 clients | Nginx | 22,066 | 0.481 | 0.779 | 3.29 | 0% |
+| API, 1 client | LottieX | 1,646 | 0.934 | 1.365 | 1.39 | 0% |
+| API, 1 client | Nginx | 1,862 | 0.865 | 1.203 | 3.35 | 0% |
+| API, 8 clients | LottieX | 2,879 | 4.142 | 5.419 | 1.39 | 0% |
+| API, 8 clients | Nginx | 3,144 | 3.691 | 4.707 | 3.86 | 0% |
 
 #### Method
 
 - Both servers listen on IPv4 loopback. The client, servers and shared Python HTTP backend run on one host. Each GET uses a new HTTP/1.1 connection. The static response is 16 KiB and the API response is 19 bytes. Both servers strip `/api` before forwarding the request.
-- LottieX runs in Release mode with 8 workers and a queue of 64 connections. Nginx uses 8 workers, 256 connections per worker, `sendfile on`, proxy buffering disabled and upstream retries disabled. Both send access logs to `/dev/null` and use 30-second client and upstream I/O timeouts with a 3-second upstream connect timeout. The load client uses a 5-second I/O timeout.
-- Each scenario uses 1 or 8 concurrent clients. Each client makes 50 warm-up requests and 10,000 requests per measured run. The servers take turns going first across three runs. RPS counts successful responses divided by elapsed wall time. The reported p95 is the median of the three per-run p95 values for successful requests. The error share pools failed attempts across the three runs, including unexpected HTTP status, body mismatch, timeout and network errors.
+- LottieX runs in Release mode with 8 workers, a queue of 64 connections and Linux `TCP_DEFER_ACCEPT` set to 1 second. Nginx uses 8 workers, 256 connections per worker, `sendfile on`, proxy buffering disabled and upstream retries disabled. Both send access logs to `/dev/null` and use 30-second client and upstream I/O timeouts with a 3-second upstream connect timeout. The load client uses a 5-second I/O timeout.
+- Each scenario uses 1 or 8 concurrent clients. Each client makes 50 warm-up requests and 10,000 requests per measured run. The servers take turns going first across three runs. RPS counts successful responses divided by elapsed wall time. The p95 and p99 values are the medians of the corresponding per-run percentiles for successful requests. The error share pools failed attempts across the three runs, including unexpected HTTP status, body mismatch, timeout and network errors.
 - Memory is the sum of proportional set size (PSS) across a server's process tree, sampled from `/proc`. Idle PSS is the median of five snapshots before warm-up. Under load, the reported figure is the median of the three per-run peaks, sampled approximately every 50 ms. The load client and backend are outside the measured process trees. The Python client and backend can limit measured throughput on this host.
 
 Run from the repository root with Python 3.11 or later, Nginx in `PATH` and Chrome or Chromium for PNG export. Pass `--nginx /path/to/nginx` or `--backend http://127.0.0.1:8000` to select a binary or an existing fixed-response backend serving `/bench`.
 
 ```bash
 ./scripts/release.sh --package
-python3 tests/benchmark.py --requests 10000 \
+python3 tests/benchmarks/benchmark.py --requests 10000 \
   --archive build/release-assets/lottiex-linux-x86_64.tar.gz \
   --output build/benchmark-results.json
-python3 tests/render_benchmarks.py build/benchmark-results.json build/benchmark-charts \
+python3 tests/benchmarks/render_benchmarks.py build/benchmark-results.json build/benchmark-charts \
   --chromium chromium
 ```
 

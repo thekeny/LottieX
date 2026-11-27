@@ -169,6 +169,8 @@ def main():
         (public / "escape").symlink_to(root / "secret")
         (public / "outside").symlink_to(root, target_is_directory=True)
         (public / "inside").symlink_to(public / "sub", target_is_directory=True)
+        (public / "outside-index").mkdir()
+        (public / "outside-index" / "index.html").symlink_to(root / "secret")
 
         with socket.socket() as probe:
             probe.bind(("127.0.0.1", 0))
@@ -230,7 +232,8 @@ def main():
                 "/../secret",
                 "/%2e%2e/secret",
                 "/escape",
-                "/outside/secret"
+                "/outside/secret",
+                "/outside-index/",
             ):
                 assert request(path)[0] == 404, path
 
@@ -258,22 +261,27 @@ def main():
         with running(config, "127.0.0.1", port):
             assert request()[2] == b"custom index"
 
-        # Stop accepting while an existing client is still sending its headers.
+        settings["server"].update(workers=1, queue=1)
         save()
         with running(config, "127.0.0.1", port) as process:
-            with socket.create_connection(("127.0.0.1", port), timeout=3) as client:
-                client.sendall(b"GET /large.bin HTTP/1.1\r\nHost: localhost\r\n")
-
+            with socket.create_connection(("127.0.0.1", port), timeout=3) as active:
+                active.sendall(b"GET /large.bin HTTP/1.1\r\nHost: localhost\r\n")
                 time.sleep(.1)
-                process.send_signal(signal.SIGTERM)
-                time.sleep(.2)
-                assert process.poll() is None
 
-                client.sendall(b"\r\n")
-                assert receive(client)[2] == large
+                with socket.create_connection(("127.0.0.1", port), timeout=3) as queued:
+                    queued.sendall(b"GET / HTTP/1.1\r\nHost: localhost\r\n\r\n")
+                    time.sleep(.1)
+                    process.send_signal(signal.SIGTERM)
+                    time.sleep(.2)
+                    assert process.poll() is None
+
+                    active.sendall(b"\r\n")
+                    assert receive(active)[2] == large
+                    assert receive(queued)[2] == b"custom index"
 
             assert process.wait(timeout=7) == 0
 
+        del settings["server"]["workers"], settings["server"]["queue"]
         settings["static"]["enabled"] = False
         settings["static"]["root"] = "nonexistent"
         save()
