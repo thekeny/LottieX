@@ -20,7 +20,7 @@ jobs:
     env:
       RELEASE_TAG: ${{ github.event.client_payload.tag }}
     outputs:
-      commit: ${{ steps.package.outputs.commit }}
+      commit: ${{ steps.release_checkout.outputs.commit }}
     steps:
       - name: Validate release tag
         run: |
@@ -33,11 +33,11 @@ jobs:
           apt-get update
           apt-get install -y --no-install-recommends ca-certificates git g++ make python3
       - uses: actions/checkout@v4
+        id: release_checkout
         with:
           ref: refs/tags/${{ env.RELEASE_TAG }}
           persist-credentials: false
       - name: Build and package Linux x86_64
-        id: package
         run: |
           ./scripts/release.sh --package
           version=$(./build/lttx info | sed -nE 's/^.*  Version: +([0-9]+\.[0-9]+\.[0-9]+)$/\1/p')
@@ -45,8 +45,6 @@ jobs:
             echo "Expected tag v$version for this build" >&2
             exit 1
           fi
-          commit=$(git -c safe.directory="$GITHUB_WORKSPACE" rev-parse HEAD)
-          printf 'commit=%s\n' "$commit" >> "$GITHUB_OUTPUT"
       - name: Run HTTP tests
         run: |
           python3 tests/smoke.py
