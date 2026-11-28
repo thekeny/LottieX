@@ -4,17 +4,14 @@
 #pragma once
 
 #include <algorithm>
-#include <cctype>
 #include <string>
 #include <string_view>
 
 namespace lottiex {
 
-inline constexpr const char* VERSION = "0.1.0";
-
 inline std::string lower(std::string value) {
     for (auto& c : value) {
-        c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+        if (c >= 'A' && c <= 'Z') c = static_cast<char>(c + ('a' - 'A'));
     }
 
     return value;

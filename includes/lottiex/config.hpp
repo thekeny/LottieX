@@ -41,10 +41,18 @@ inline ServerConfig load_config(const std::filesystem::path& path) {
         throw std::runtime_error("Cannot open configuration: " + path.string());
     }
 
-    const auto json = Json::parse(input);
+    Json json;
+    try {
+        json = Json::parse(input);
+    } catch (const Json::parse_error& error) {
+        invalid_field("$", "valid JSON, parse error at byte " + std::to_string(error.byte));
+    } catch (const Json::out_of_range&) {
+        invalid_field("$", "JSON numbers within the supported range");
+    }
+
     check_fields(json, "", {"server", "static", "upstreams", "routes"});
-    const auto server = config_field<Json>(json, "server", "server");
-    const auto files = config_field<Json>(json, "static", "static");
+    const auto server = config_field<Json>(json, "server", "server", "a JSON object");
+    const auto files = config_field<Json>(json, "static", "static", "a JSON object");
     check_fields(server, "server", {
         "host", "port", "workers", "queue", "client_read_seconds", "client_write_seconds",
         "upstream_connect_seconds", "upstream_read_seconds", "upstream_write_seconds",
@@ -52,31 +60,30 @@ inline ServerConfig load_config(const std::filesystem::path& path) {
     });
     check_fields(files, "static", {"enabled", "root", "index"});
 
+    constexpr auto ip_address = "a numeric IPv4 or IPv6 address as a JSON string";
     ServerConfig config{};
-    config.host = config_field<std::string>(server, "host", "server.host");
-    if (!numeric_ip(config.host)) invalid_field("server.host");
+    config.host = config_field<std::string>(server, "host", "server.host", ip_address);
+    if (!numeric_ip(config.host)) invalid_field("server.host", ip_address);
 
-    const auto port = config_number(server, "port", "server.port", 1, 65535, 0);
-    if (!port) invalid_field("server.port");
+    config.port = static_cast<unsigned short>(config_number(server, "port", "server.port", 1, 65535));
+    config.static_enabled = config_field<bool>(files, "enabled", "static.enabled", "a JSON boolean");
+    config.root = config_field<std::string>(files, "root", "static.root", "a JSON string");
+    config.index = config_field<std::string>(files, "index", "static.index", "a JSON string");
 
-    config.port = static_cast<unsigned short>(port);
-    config.static_enabled = config_field<bool>(files, "enabled", "static.enabled");
-    config.root = config_field<std::string>(files, "root", "static.root");
-    config.index = config_field<std::string>(files, "index", "static.index");
-
+    constexpr auto relative_index = "a non-empty relative path without '..' components or NUL bytes";
     const std::filesystem::path index(config.index);
     if (index.empty() || index.is_absolute() || config.index.find('\0') != std::string::npos) {
-        invalid_field("static.index");
+        invalid_field("static.index", relative_index);
     }
 
     for (const auto& part : index) {
         if (part == "..") {
-            invalid_field("static.index");
+            invalid_field("static.index", relative_index);
         }
     }
 
     if (config.root.empty() || config.root.native().find('\0') != std::string::npos) {
-        invalid_field("static.root");
+        invalid_field("static.root", "a non-empty directory path without NUL bytes");
     }
 
     if (config.root.is_relative()) {
@@ -86,21 +93,23 @@ inline ServerConfig load_config(const std::filesystem::path& path) {
     if (config.static_enabled) {
         std::error_code error;
         config.root = std::filesystem::canonical(config.root, error);
-        if (error || !std::filesystem::is_directory(config.root, error)) invalid_field("static.root");
+        if (error || !std::filesystem::is_directory(config.root, error)) {
+            invalid_field("static.root", "an existing directory when static.enabled is true");
+        }
     }
 
     if (json.contains("upstreams")) {
         const auto& entries = json.at("upstreams");
-        if (!entries.is_object()) invalid_field("upstreams");
+        if (!entries.is_object()) invalid_field("upstreams", "a JSON object of named HTTP origins");
 
         for (auto it = entries.begin(); it != entries.end(); ++it) {
-            const auto field = "upstreams." + it.key();
+            const auto field = config_member_path("upstreams", it.key());
             if (it.key().empty() || it.key().find_first_not_of(
                 "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-") != std::string::npos) {
-                invalid_field("upstreams");
+                invalid_field(field, "a non-empty upstream name using only letters A-Z or a-z, digits, '_' or '-'");
             }
 
-            if (!it.value().is_string()) invalid_field(field);
+            if (!it.value().is_string()) invalid_field(field, "an HTTP origin as a JSON string");
             config.upstreams.emplace(it.key(), parse_upstream(it.value().get<std::string>(), field));
         }
     }
@@ -120,9 +129,16 @@ inline ServerConfig load_config(const std::filesystem::path& path) {
     config.max_body_bytes = config_number(server, "max_body_bytes", "server.max_body_bytes", 1, 64 * 1024 * 1024, 8 * 1024 * 1024);
 
     if (server.contains("trusted_proxies")) {
-        config.trusted_proxies = config_field<std::vector<std::string>>(server, "trusted_proxies", "server.trusted_proxies");
-        for (const auto& proxy : config.trusted_proxies) {
-            if (!numeric_ip(proxy)) invalid_field("server.trusted_proxies");
+        const auto& proxies = server.at("trusted_proxies");
+        if (!proxies.is_array()) invalid_field("server.trusted_proxies", "a JSON array of numeric IP addresses");
+
+        for (std::size_t i = 0; i < proxies.size(); ++i) {
+            const auto& proxy = proxies[i];
+            if (!proxy.is_string() || !numeric_ip(proxy.get_ref<const std::string&>())) {
+                invalid_field("server.trusted_proxies[" + std::to_string(i) + "]", ip_address);
+            }
+
+            config.trusted_proxies.push_back(proxy.get<std::string>());
         }
     }
 

@@ -18,6 +18,7 @@
 5. [Static files and HTTP](#5-static-files-and-http)
 6. [Architecture and limits](#6-architecture-and-limits)
 7. [Verification and troubleshooting](#7-verification-and-troubleshooting)
+   - [Comparison with Nginx](#comparison-with-nginx)
 8. [Project layout and license](#8-project-layout-and-license)
 
 ---
@@ -26,7 +27,7 @@
 
 For a runnable Next.js, FastAPI and PostgreSQL example, start the `examples/fullstack` stack with `./examples/fullstack/demo up`. [Fullstack demo instructions](../examples/fullstack/README.md)
 
-**LottieX 0.1.0** serves files and routes requests to your applications over HTTP/1.1. See the [VM and Compose deployment examples](../examples/reverse-proxy/README.md) for HTTP and public HTTPS.
+**LottieX 0.2.0** serves files and routes requests to your applications over HTTP/1.1. See the [VM and Compose deployment examples](../examples/reverse-proxy/README.md) for HTTP and public HTTPS.
 
 Features include GET and HEAD, directory indexes, MIME types, IPv4/IPv6, JSON configuration validation, file streaming and draining accepted work on shutdown.
 
@@ -49,7 +50,7 @@ The project uses GNU Make, [cpp-httplib](https://github.com/yhirose/cpp-httplib)
 On Linux x86_64, with `curl`, Bash, `tar` and `sha256sum`:
 
 ```bash
-curl -fsSL https://thekeny.github.io/LottieX/install.sh | bash
+curl -fsSL https://lottiex.ru/install.sh | bash
 ```
 
 Or from the project root:
@@ -64,12 +65,12 @@ The online installer downloads the latest GitHub Release on x86_64, checks its S
 
 Choose another prefix with `./scripts/install.sh --prefix /absolute/path` or the `PREFIX` environment variable. The executable goes into its `bin/` directory. Run the installer again to update. Remove the installed `bin/lttx` file to uninstall.
 
-Use `lttx` from any directory. The `run` and `check` commands require a local `lottiex.json` or `--config /path/to/lottiex.json`. To try the demo, get `lottiex.json` and `public/` from the checkout or the [latest release archive](https://github.com/thekeny/LottieX/releases/latest).
+Use `lttx` from any directory. The `run`, `check` and `explain` commands require a local `lottiex.json` or `--config /path/to/lottiex.json`. To try the demo, get `lottiex.json` and `public/` from the checkout or the [latest release archive](https://github.com/thekeny/LottieX/releases/latest).
 
 With curl and a custom prefix:
 
 ```bash
-curl -fsSL https://thekeny.github.io/LottieX/install.sh | bash -s -- --prefix "$HOME/.local"
+curl -fsSL https://lottiex.ru/install.sh | bash -s -- --prefix "$HOME/.local"
 ```
 
 ### Build without installation
@@ -98,27 +99,40 @@ Running `make` without a target builds release mode. Object files live in `build
 ## 3. CLI reference
 
 ```text
+lttx init [--root PATH] [--api URL] [--strip-prefix]
 lttx run [--config PATH]
 lttx check [--config PATH]
-lttx version
+lttx explain 'METHOD /path?query' [--config PATH]
+lttx info
 lttx help
 ```
 
 | Command | Behavior |
 | :--- | :--- |
+| `init` | Create `lottiex.json` in the current directory. Exit with an error if the path already exists |
 | `run` | Load configuration, bind the socket and start the server |
 | `check` | Read JSON, validate fields and the static root; print `Configuration OK` |
-| `version` | Print `LottieX 0.1.0` |
+| `explain` | Show the matching rule, upstream URL, static file or reason for a 404 |
+| `info` | Show the version, build mode, platform, license and project links alongside an ASCII axolotl |
 | `help` | Print usage; also shown when invoked without arguments |
 
-`--config PATH` is available only for `run` and `check`. Without it, the CLI looks for `lottiex.json` in the current working directory. A relative `PATH` is also resolved from the working directory.
+`lttx init` sets the listener to `127.0.0.1:8080` and the static root to `./public` with `index.html` as the directory index. Use `--root PATH` to select another static directory. Create or populate that directory before running `check` or `run`.
+
+`lttx init --api http://127.0.0.1:8000` also proxies `/api` and its subpaths. The API URL must be an `http://` origin, with an optional port. The upstream receives `/api/users` as `/api/users` by default. Add `--strip-prefix` alongside `--api` to send `/users` instead. The query string is preserved in both cases.
+
+`run`, `check` and `explain` accept `--config PATH`. Without it, the CLI looks for `lottiex.json` in the current working directory. A relative `PATH` is also resolved from the working directory.
 
 ```bash
 lttx check --config /srv/demo/lottiex.json
 lttx run --config /srv/demo/lottiex.json
+lttx explain 'GET /api/users?limit=10' --config /srv/demo/lottiex.json
 ```
 
 Successful CLI completion returns exit code `0`; an error returns `1` and writes `lttx: ...` to stderr. `check` does not open a listening socket or verify that the port is available.
+
+`explain` takes the method and request target as one quoted argument. It resolves the request locally without binding a socket or contacting the upstream. A routing result such as 404 still exits with code `0`.
+
+Validation errors show the field path and what it accepts, for example `server.port (expected an integer from 1 to 65535)`. Array indices start at zero. A JSON syntax error uses `$` for the document and reports the byte position.
 
 ## 4. Configuration
 
@@ -324,6 +338,53 @@ make release
 
 Tests start real local servers and create temporary files and symlinks. They cover the CLI, configuration, GET/HEAD, MIME types, large and empty files, indexes, paths, concurrent requests, occupied ports and shutdown. The IPv6 check is skipped only when IPv6 loopback is unavailable. The final command leaves a release executable at `build/lttx`.
 
+### Comparison with Nginx
+
+Measured on 27 November 2026 on CachyOS x86_64 (Linux 7.3.5, Intel Core i5-11400H, 12 logical CPUs). LottieX 0.2.0 uses the default Release build (`-O2 -DNDEBUG`). Nginx 1.30.8 was built with the default `./configure` options. Both used GCC 16.2.1. The LottieX archive from this benchmark is 302,767 bytes (295.67 KiB).
+
+![Throughput for static file and API proxy requests with 1 and 8 clients](../website/public/benchmarks/throughput.png)
+
+![p95 latency for the same scenarios](../website/public/benchmarks/latency.png)
+
+![p99 latency for the same scenarios](../website/public/benchmarks/tail-latency.png)
+
+![Process-tree PSS at idle and during requests](../website/public/benchmarks/memory.png)
+
+| Scenario | Server | Requests/s | p95, ms | p99, ms | PSS, MiB | Errors |
+| :--- | :--- | ---: | ---: | ---: | ---: | ---: |
+| Idle | LottieX | — | — | — | 0.99 | — |
+| Idle | Nginx | — | — | — | 3.01 | — |
+| Static, 1 client | LottieX | 4,416 | 0.367 | 0.501 | 1.36 | 0% |
+| Static, 1 client | Nginx | 5,574 | 0.311 | 0.432 | 3.29 | 0% |
+| Static, 8 clients | LottieX | 20,313 | 0.521 | 0.832 | 1.36 | 0% |
+| Static, 8 clients | Nginx | 22,066 | 0.481 | 0.779 | 3.29 | 0% |
+| API, 1 client | LottieX | 1,646 | 0.934 | 1.365 | 1.39 | 0% |
+| API, 1 client | Nginx | 1,862 | 0.865 | 1.203 | 3.35 | 0% |
+| API, 8 clients | LottieX | 2,879 | 4.142 | 5.419 | 1.39 | 0% |
+| API, 8 clients | Nginx | 3,144 | 3.691 | 4.707 | 3.86 | 0% |
+
+#### Method
+
+- Both servers listen on IPv4 loopback. The client, servers and shared Python HTTP backend run on one host. Each GET uses a new HTTP/1.1 connection. The static response is 16 KiB and the API response is 19 bytes. Both servers strip `/api` before forwarding the request.
+- LottieX runs in Release mode with 8 workers, a queue of 64 connections and Linux `TCP_DEFER_ACCEPT` set to 1 second. Nginx uses 8 workers, 256 connections per worker, `sendfile on`, proxy buffering disabled and upstream retries disabled. Both send access logs to `/dev/null` and use 30-second client and upstream I/O timeouts with a 3-second upstream connect timeout. The load client uses a 5-second I/O timeout.
+- Each scenario uses 1 or 8 concurrent clients. Each client makes 50 warm-up requests and 10,000 requests per measured run. The servers take turns going first across three runs. RPS counts successful responses divided by elapsed wall time. The p95 and p99 values are the medians of the corresponding per-run percentiles for successful requests. The error share pools failed attempts across the three runs, including unexpected HTTP status, body mismatch, timeout and network errors.
+- Memory is the sum of proportional set size (PSS) across a server's process tree, sampled from `/proc`. Idle PSS is the median of five snapshots before warm-up. Under load, the reported figure is the median of the three per-run peaks, sampled approximately every 50 ms. The load client and backend are outside the measured process trees. The Python client and backend can limit measured throughput on this host.
+
+Run from the repository root with Python 3.11 or later, Nginx in `PATH` and Chrome or Chromium for PNG export. Pass `--nginx /path/to/nginx` or `--backend http://127.0.0.1:8000` to select a binary or an existing fixed-response backend serving `/bench`.
+
+```bash
+./scripts/release.sh --package
+python3 tests/benchmarks/benchmark.py --requests 10000 \
+  --archive build/release-assets/lottiex-linux-x86_64.tar.gz \
+  --output build/benchmark-results.json
+python3 tests/benchmarks/render_benchmarks.py build/benchmark-results.json build/benchmark-charts \
+  --chromium chromium
+```
+
+To render these exact results again, pass `website/public/benchmarks/results.json` as the renderer's first argument.
+
+[Raw runs, settings and archive checksum (JSON)](../website/public/benchmarks/results.json)
+
 ### Common problems
 
 | Message or symptom | What to check |
@@ -349,9 +410,9 @@ LottieX/
 ├── src/main.cpp                 # lttx commands
 ├── includes/
 │   ├── lottiex/
-│   │   ├── LottieX.hpp           # umbrella header
+│   │   ├── LottieX.hpp           # umbrella header and project version
 │   │   ├── config.hpp           # JSON loading and validation
-│   │   ├── http.hpp             # version, URL decoding, MIME
+│   │   ├── http.hpp             # URL decoding, MIME
 │   │   └── server.hpp           # routing, queue and shutdown
 │   ├── cpp-httplib/             # library and license
 │   └── nlohmann/                # library and license

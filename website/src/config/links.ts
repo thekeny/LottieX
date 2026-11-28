@@ -12,7 +12,7 @@ export const REPOSITORY = {
 } as const;
 
 export const INSTALL_COMMAND =
-    "curl -fsSL https://thekeny.github.io/LottieX/install.sh | bash";
+    "curl -fsSL https://lottiex.ru/install.sh | bash";
 
 export const PARTNER_SITES = {
     cu: "https://cu.ru/",

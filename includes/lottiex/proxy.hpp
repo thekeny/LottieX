@@ -76,9 +76,11 @@ inline httplib::Headers proxy_request_headers(const ServerConfig& config, const 
     }
 
     const auto host = request.get_header_value("Host");
+    std::string peer;
+    int peer_port = 0;
+    connection.stream.get_remote_ip_and_port(peer, peer_port);
     const bool trusted = std::find(config.trusted_proxies.begin(), config.trusted_proxies.end(),
-                                   request.remote_addr) != config.trusted_proxies.end();
-    auto peer = request.remote_addr;
+                                   peer) != config.trusted_proxies.end();
     auto scheme = "http";
 
     if (trusted) {
@@ -125,6 +127,52 @@ inline void proxy_error(const Connection& connection, httplib::Error error) {
                                 << " error=" << httplib::to_string(error) << '\n';
 }
 
+inline socket_t connect_upstream(const ServerConfig& config, const Upstream& upstream, httplib::Error& error) {
+    sockaddr_in ipv4{};
+    sockaddr_in6 ipv6{};
+    const sockaddr* address;
+    socklen_t length;
+    int family;
+
+    if (inet_pton(AF_INET, upstream.host.c_str(), &ipv4.sin_addr) == 1) {
+        family = AF_INET;
+        ipv4.sin_family = family;
+        ipv4.sin_port = htons(upstream.port);
+        address = reinterpret_cast<const sockaddr*>(&ipv4);
+        length = sizeof(ipv4);
+    } else if (inet_pton(AF_INET6, upstream.host.c_str(), &ipv6.sin6_addr) == 1) {
+        family = AF_INET6;
+        ipv6.sin6_family = family;
+        ipv6.sin6_port = htons(upstream.port);
+        address = reinterpret_cast<const sockaddr*>(&ipv6);
+        length = sizeof(ipv6);
+    } else {
+        return httplib::detail::create_client_socket(upstream.host, {}, upstream.port,
+            AF_UNSPEC, true, false, nullptr, config.upstream_connect_seconds, 0,
+            config.upstream_read_seconds, 0, config.upstream_write_seconds, 0, {}, error);
+    }
+
+    const auto socket = ::socket(family, SOCK_STREAM | SOCK_CLOEXEC | SOCK_NONBLOCK, IPPROTO_TCP);
+    error = httplib::Error::Connection;
+    if (socket == INVALID_SOCKET) return socket;
+
+    httplib::set_socket_opt(socket, IPPROTO_TCP, TCP_NODELAY, 1);
+    if (::connect(socket, address, length) == 0) {
+        error = httplib::Error::Success;
+    } else if (errno == EINPROGRESS) {
+        error = httplib::detail::wait_until_socket_is_ready(socket, config.upstream_connect_seconds, 0);
+    }
+    if (error != httplib::Error::Success) {
+        httplib::detail::close_socket(socket);
+        return INVALID_SOCKET;
+    }
+
+    httplib::detail::set_nonblocking(socket, false);
+    httplib::detail::set_socket_opt_time(socket, SOL_SOCKET, SO_RCVTIMEO, config.upstream_read_seconds, 0);
+    httplib::detail::set_socket_opt_time(socket, SOL_SOCKET, SO_SNDTIMEO, config.upstream_write_seconds, 0);
+    return socket;
+}
+
 class UpstreamConnection {
     Listener& listener;
     socket_t socket;
@@ -158,9 +206,7 @@ public:
     static std::shared_ptr<UpstreamConnection> open(Listener& listener, const ServerConfig& config,
                                                     const Upstream& upstream, socket_t downstream,
                                                     httplib::Error& error) {
-        const auto socket = httplib::detail::create_client_socket(upstream.host, {}, upstream.port,
-            AF_UNSPEC, true, false, nullptr, config.upstream_connect_seconds, 0,
-            config.upstream_read_seconds, 0, config.upstream_write_seconds, 0, {}, error);
+        const auto socket = connect_upstream(config, upstream, error);
         if (socket == INVALID_SOCKET) return {};
 
         try {
@@ -182,12 +228,14 @@ public:
 
         for (auto data : {std::string_view(head.get_buffer()), body}) {
             while (!data.empty()) {
-                const auto ready = httplib::detail::select_write(socket, config.upstream_write_seconds, 0);
-                if (ready == 0) return httplib::Error::Timeout;
-                if (ready < 0) return httplib::Error::Write;
-
                 const auto sent = send(socket, data.data(), data.size(), MSG_DONTWAIT | MSG_NOSIGNAL);
                 if (sent < 0 && errno == EINTR) continue;
+                if (sent < 0 && (errno == EAGAIN || errno == EWOULDBLOCK)) {
+                    const auto ready = httplib::detail::select_write(socket, config.upstream_write_seconds, 0);
+                    if (ready == 0) return httplib::Error::Timeout;
+                    if (ready < 0) return httplib::Error::Write;
+                    continue;
+                }
                 if (sent <= 0) return httplib::Error::Write;
                 data.remove_prefix(static_cast<std::size_t>(sent));
             }

@@ -24,7 +24,7 @@ export function Footer() {
 
                 <p className="basis-full text-sm text-muted">
                     {copy.footer.attribution}{" "}
-                    <a href="https://prodcontest.com/" className="underline underline-offset-2 hover:text-mint">
+                    <a href="https://prodcontest.com/" className="hover:text-mint">
                         {copy.footer.contest}
                     </a>
                     . {copy.footer.mascot}

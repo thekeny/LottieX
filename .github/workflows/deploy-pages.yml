@@ -35,6 +35,25 @@ jobs:
           npm ci
           npm run build -- --base "${BASE_PATH%/}/"
           install -m 644 ../scripts/install.sh dist/install.sh
+      - name: Install released LottieX
+        shell: bash
+        run: |
+          prefix="$RUNNER_TEMP/lottiex"
+          bash -s -- --prefix "$prefix" < scripts/install.sh
+          printf '%s\n' "$prefix/bin" >> "$GITHUB_PATH"
+      - name: Verify website with LottieX
+        shell: bash
+        run: |
+          lttx run --config website/lottiex.json &
+          server_pid=$!
+          trap 'kill -TERM "$server_pid" 2>/dev/null || true; wait "$server_pid" || true' EXIT
+
+          url=http://127.0.0.1:8080
+          dist=website/dist
+          curl --fail --silent --show-error --retry 5 --retry-connrefused --retry-delay 1 --max-time 5 "$url/" | cmp "$dist/index.html" -
+          for file in "$dist"/assets/*.js "$dist"/assets/*.css "$dist"/install.sh; do
+            curl --fail --silent --show-error --max-time 5 "$url/${file#"$dist"/}" | cmp "$file" -
+          done
       - uses: actions/upload-pages-artifact@v4
         with:
           path: website/dist

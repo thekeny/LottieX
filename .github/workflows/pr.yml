@@ -1,0 +1,25 @@
+name: PR checks
+
+on: pull_request
+
+permissions:
+  contents: read
+
+jobs:
+  http-tests:
+    name: HTTP tests (${{ matrix.mode }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [release, debug]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build
+        run: make "${{ matrix.mode }}"
+      - name: Run HTTP tests
+        run: |
+          python3 tests/smoke.py
+          python3 tests/proxy.py

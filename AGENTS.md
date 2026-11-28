@@ -31,12 +31,15 @@
 - Decode the path from `request.target` exactly once, excluding the query string. cpp-httplib's `request.path` is already decoded; decoding it again changes literal percent-encoded filenames and can undermine path checks.
 - Check containment by canonical path components, including after appending the index. A string-prefix check does not establish containment. Preserve checks against symlinks escaping the root.
 - Stream files through a content provider in blocks up to 64 KiB. Do not load entire files into response strings. Close the connection after each response.
+- Static responses use `pread` and take the content length from the open file descriptor. For ordinary GETs, the listener can send the headers and first file block in one `sendmsg` call while keeping the rest streamed through the provider.
 - Set `SO_REUSEADDR` explicitly. cpp-httplib's default can use `SO_REUSEPORT`, allowing a second server to bind the same address and port instead of reporting an error.
+- The Linux listener uses `TCP_DEFER_ACCEPT` so sockets with request data can go straight to a worker. The fixed-capacity queue uses the same mutex for enqueue and the start of draining. Active plus queued jobs count toward shutdown, and workers finish queued jobs after the listener closes.
 - Do not call cpp-httplib's `stop()` immediately on SIGINT/SIGTERM: it can truncate active content-provider responses. The queue first rejects new work and drains accepted connections, then closes the listener when the pending count reaches zero. Pending work includes queued connections and incomplete request headers, not just running route handlers.
 - Block termination signals before creating worker threads and consume them in the signal-wait thread. Do not invoke server operations from an asynchronous signal handler.
 - The default capacity is 8 workers with 64 queued connections and 30-second read/write timeouts. Static-only shutdown uses the network timeouts. A proxy configuration also starts a drain timer on termination and interrupts registered sockets when it expires.
 - The listener adapter uses cpp-httplib's stream to read proxy request bodies before ordinary content handling can parse multipart or decode content. Clear the library's parsed byte ranges for proxy routes so it does not apply a client's range twice to an upstream 206.
 - Upstream routing uses the raw escaped path and preserves the original query. Keep the body bounded and regenerate HTTP framing after removing hop-by-hop headers. A provider returns a failure on truncation so the downstream response cannot be mistaken for a complete stream.
+- Numeric upstream addresses connect directly with the configured timeout. Hostnames continue through cpp-httplib's resolver on each connection so a DNS change can take effect during a run.
 
 ## Verification
 

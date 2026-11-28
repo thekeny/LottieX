@@ -25,8 +25,8 @@ const startSteps: StartStep[] = [
     {
         id: "run",
         label: "Запуск",
-        comment: "# В папке с lottiex.json",
-        code: "lttx check\nlttx run",
+        comment: "# В папке проекта с каталогом public/",
+        code: "lttx init\nlttx check\nlttx run",
         result: "Открой http://127.0.0.1:8080",
     },
     {
@@ -132,8 +132,8 @@ const englishStartSteps: StartStep[] = [
     {
         id: "run",
         label: "Run",
-        comment: "# In the directory containing lottiex.json",
-        code: "lttx check\nlttx run",
+        comment: "# In the project directory containing public/",
+        code: "lttx init\nlttx check\nlttx run",
         result: "Open http://127.0.0.1:8080",
     },
     {
@@ -280,6 +280,16 @@ const russian = {
         selected: "Текст выделен. Нажми Ctrl+C для копирования.",
         failed: "Не удалось скопировать текст.",
     },
+    benchmarks: {
+        heading: "LottieX и Nginx",
+        intro: "Раздача файла и проксирование API при 1 и 8 параллельных клиентах.",
+        details: "Методика и результаты",
+        metricsLabel: "Метрики сравнения",
+        metrics: ["Запросы/с", "Задержка p95", "Задержка p99", "Память"],
+        previous: "Предыдущий график",
+        next: "Следующий график",
+        open: "Открыть полноразмерный график",
+    },
     faq: {
         heading: "Вопросы при запуске",
         items: faqItems,
@@ -362,6 +372,16 @@ const english: typeof russian = {
         button: "Copy",
         selected: "Text selected. Press Ctrl+C to copy it.",
         failed: "Could not copy the text.",
+    },
+    benchmarks: {
+        heading: "LottieX and Nginx",
+        intro: "Serving a file and proxying an API with 1 and 8 concurrent clients.",
+        details: "Method and results",
+        metricsLabel: "Benchmark metrics",
+        metrics: ["Requests/s", "p95 latency", "p99 latency", "Memory"],
+        previous: "Previous chart",
+        next: "Next chart",
+        open: "Open full-size chart",
     },
     faq: {
         heading: "Common setup questions",

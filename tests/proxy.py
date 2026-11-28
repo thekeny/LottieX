@@ -147,37 +147,63 @@ def raw_request(port, data):
 
 
 def test_config(config, settings):
-    for field, value, message in (
-        ("upstreams", {"api": "https://backend:8000"}, "upstreams.api"),
-        ("upstreams", {"api": "http://backend:65536"}, "upstreams.api"),
-        ("upstreams", {"api": "http://user@backend"}, "upstreams.api"),
-        ("upstreams", {"api": "http://backend/path"}, "upstreams.api"),
-        ("upstreams", {"api": "http://[::1]:9000"}, "routes[2].upstream"),
-        ("routes", settings["routes"] + [settings["routes"][0]], "routes[4].path"),
-        ("unknown", True, "unknown")
+    static_route, proxy_route, *_ = settings["routes"]
+    for field, value, path, expected in (
+        ("upstreams", {"api": "https://backend:8000"}, "upstreams.api", "an HTTP origin"),
+        ("upstreams", {"api": "http://backend:65536"}, "upstreams.api",
+         "an HTTP origin with a port from 1 to 65535"),
+        ("upstreams", {"api": "http://user@backend"}, "upstreams.api", "an HTTP origin"),
+        ("upstreams", {"api": "http://backend/path"}, "upstreams.api", "an HTTP origin"),
+        ("upstreams", {"api.v1": "http://backend"}, 'upstreams["api.v1"]',
+         "a non-empty upstream name"),
+        ("upstreams", {"api": "http://[::1]:9000"}, "routes[2].upstream",
+         "the string name of an entry in 'upstreams'"),
+        ("routes", {}, "routes", "a JSON array of route objects"),
+        ("routes", [42], "routes[0]", "a JSON object"),
+        ("routes", [{**proxy_route, "match": "wildcard"}], "routes[0].match",
+         "the string 'exact' or 'prefix'"),
+        ("routes", [{**proxy_route, "action": 42}], "routes[0].action",
+         "the string 'static' or 'proxy'"),
+        ("routes", [{**proxy_route, "path": "/api/"}], "routes[0].path",
+         "'/' or a prefix path without a trailing slash"),
+        ("routes", [{**proxy_route, "path": "/"}], "routes[0].strip_prefix",
+         "false unless the route is a prefix other than '/'"),
+        ("routes", [static_route, static_route], "routes[1].path",
+         "a unique path for this match type"),
+        ("unknown", True, "unknown", "one of these field names server, static, upstreams, routes"),
     ):
         config.write_text(json.dumps({**settings, field: value}))
         result = cli("check", "--config", config, success=False)
-        assert message in result.stderr, result.stderr
+        assert f"{path} (expected {expected}" in result.stderr, result.stderr
 
     config.write_text(json.dumps(settings))
     cli("check", "--config", config)
 
 
-def test_requests(port):
-    for path, expected in (
-        ("/api?x=1&x=%2f&empty=", ("api", "/?x=1&x=%2f&empty=")),
-        ("/api/a%20b/%252F", ("api", "/a%20b/%252F")),
-        ("/api/status", ("frontend", "/api/status")),
-        ("/apix", ("frontend", "/apix")),
-        ("/_next/static/main.js", ("frontend", "/_next/static/main.js"))
+def test_requests(port, config, origins):
+    for path, rule, expected in (
+        ("/api?x=1&x=%2f&empty=", "prefix /api", ("api", "/?x=1&x=%2f&empty=")),
+        ("/api/a%20b/%252F", "prefix /api", ("api", "/a%20b/%252F")),
+        ("/api/status", "exact /api/status", ("frontend", "/api/status")),
+        ("/apix", "prefix /", ("frontend", "/apix")),
+        ("/_next/static/main.js", "prefix /", ("frontend", "/_next/static/main.js"))
     ):
         status, _, body = request(port, path)
         payload = json.loads(body)
         assert status == 200
         assert (payload["upstream"], payload["target"]) == expected
 
+        output = cli("explain", f"GET {path}", "--config", config).stdout.splitlines()
+        origin = origins[payload["upstream"]]
+        assert output == [
+            f"Rule: {rule} -> proxy",
+            f"Upstream: {payload['upstream']} ({origin})",
+            f"URL: {origin}{payload['target']}"
+        ]
+
     assert request(port, "/asset.txt")[2] == b"asset"
+    output = cli("explain", "GET /asset.txt", "--config", config).stdout.splitlines()
+    assert output == ["Rule: exact /asset.txt -> static", f"File: {config.parent / 'asset.txt'}"]
     status, headers, _ = request(port, "/asset.txt", "POST")
     assert status == 405 and headers["Allow"] == "GET, HEAD"
 
@@ -243,7 +269,9 @@ def test_requests(port):
     ):
         assert raw_request(port, base + headers + b"\r\n")[0] == status
 
-    assert request(port, "/api/" + "a" * 150)[0] == 414
+    long_target = "/api/" + "a" * 150
+    assert request(port, long_target)[0] == 414
+    assert cli("explain", f"GET {long_target}", "--config", config).stdout.startswith("414 URI Too Long:")
     assert request(port, "/api/echo", "POST", b"x" * 4097)[0] == 413
 
     status, _, _ = raw_request(
@@ -318,7 +346,37 @@ def test_streams(port, api, process):
         client.close()
 
 
+def test_init_api():
+    with tempfile.TemporaryDirectory() as directory, upstream("api") as api:
+        root = Path(directory)
+        public = root / "dist files"
+        public.mkdir()
+        (public / "index.html").write_text("site")
+        (public / "apix").write_text("static")
+        config = root / "lottiex.json"
+        port = free_port()
+
+        for flags, prefix in (((), "/api"), (("--strip-prefix",), "")):
+            cli("init", "--root", public.name, "--api", f"http://127.0.0.1:{api.server_port}",
+                *flags, cwd=root)
+            cli("check", cwd=root)
+
+            settings = json.loads(config.read_text())
+            settings["server"]["port"] = port
+            config.write_text(json.dumps(settings))
+            with running(config, "127.0.0.1", port):
+                assert request(port, "/")[2] == b"site"
+                assert request(port, "/apix")[2] == b"static"
+                status, _, body = request(port, "/api/users?x=1&x=2")
+                assert status == 200
+                assert json.loads(body)["target"] == f"{prefix}/users?x=1&x=2"
+
+            config.unlink()
+
+
 def main():
+    test_init_api()
+
     with tempfile.TemporaryDirectory() as directory, upstream("frontend") as frontend:
         public = Path(directory) / "public"
         public.mkdir()
@@ -348,11 +406,14 @@ def main():
         }
 
         test_config(config, settings)
+        output = cli("explain", "GET /api", "--config", config).stdout
+        assert f"URL: http://localhost:{api_port}/\n" in output
+
         with running(config, "127.0.0.1", port):
             assert request(port, "/api")[0] == 502
 
             with upstream("api", api_port):
-                test_requests(port)
+                test_requests(port, config, settings["upstreams"])
 
             assert request(port, "/api")[0] == 502
             with upstream("api", api_port):
@@ -367,6 +428,8 @@ def main():
         with running(config, "127.0.0.1", port):
             assert request(port, "/.env")[0] == 404
             assert request(port, "/proxy.json")[0] == 404
+            output = cli("explain", "GET /proxy.json", "--config", config).stdout
+            assert "404 Not Found: path is the active configuration file" in output
 
         settings["routes"] = [
             {"path": "/", "match": "prefix", "action": "proxy", "upstream": "frontend"}

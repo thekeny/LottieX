@@ -6,7 +6,7 @@ usage() {
 Usage: ./scripts/release.sh [vX.Y.Z]
        ./scripts/release.sh --package
 
-With no arguments, tags the version in includes/lottiex/http.hpp.
+With no arguments, tags the version in includes/lottiex/LottieX.hpp.
 Run from a clean master checkout. The script pushes master and the release
 tag to origin together and requests the release workflow through GitHub CLI.
 Authenticate first with gh auth login. GitHub Actions builds and publishes the release.
@@ -52,7 +52,7 @@ if [[ ${1:-} == --package ]]; then
     exit 0
 fi
 
-version=$(sed -n 's/^inline constexpr const char\* VERSION = "\([^"]*\)";$/\1/p' includes/lottiex/http.hpp)
+version=$(sed -n 's/^inline constexpr const char\* VERSION = "\([^"]*\)";$/\1/p' includes/lottiex/LottieX.hpp)
 [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail 'could not read a valid project version'
 requested_version=${1:-$version}
 [[ ${requested_version#v} == "$version" ]] || fail "update the project version before releasing $requested_version"
