@@ -45,7 +45,7 @@ jobs:
             echo "Expected tag v$version for this build" >&2
             exit 1
           fi
-          commit=$(git rev-parse HEAD)
+          commit=$(git -c safe.directory="$GITHUB_WORKSPACE" rev-parse HEAD)
           printf 'commit=%s\n' "$commit" >> "$GITHUB_OUTPUT"
       - name: Run HTTP tests
         run: |
