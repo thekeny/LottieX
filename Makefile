@@ -9,7 +9,7 @@ else
 	CXXFLAGS += -O2 -DNDEBUG
 endif
 
-.PHONY: all release debug clean FORCE
+.PHONY: all release debug website serve-website clean FORCE
 
 all: release
 
@@ -18,6 +18,13 @@ release:
 
 debug:
 	$(MAKE) MODE=debug build/lttx
+
+website:
+	npm --prefix website run build
+	install -m 644 scripts/install.sh website/dist/install.sh
+
+serve-website: website release
+	exec ./build/lttx run --config website/lottiex.json
 
 build/lttx: build/$(MODE)/main.o FORCE
 	$(CXX) $(CXXFLAGS) $< -o $@

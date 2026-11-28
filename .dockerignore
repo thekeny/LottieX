@@ -5,3 +5,16 @@
 !includes/**
 !src/
 !src/**
+!scripts/
+!scripts/install.sh
+!website/
+!website/index.html
+!website/lottiex.container.json
+!website/package.json
+!website/package-lock.json
+!website/tsconfig*.json
+!website/vite.config.ts
+!website/public/
+!website/public/**
+!website/src/
+!website/src/**

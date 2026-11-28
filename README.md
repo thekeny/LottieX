@@ -100,6 +100,8 @@ Both build modes write `build/lttx` and use separate object directories.
 
 ## Releases and website
 
+To build and serve the LottieX website with `lttx` itself, run `npm --prefix website ci` once, then `make serve-website` from the repository root and open http://127.0.0.1:8080. [Website instructions](website/README.md)
+
 The Pages workflow deploys the website and serves the installer at `/LottieX/install.sh`. Set **Settings → Pages → Build and deployment → Source** to **GitHub Actions** to enable deployment.
 
 To publish a release, sign in with GitHub CLI using `gh auth login`, commit the desired version in `includes/lottiex/LottieX.hpp` on `master`, and run `./scripts/release.sh`. The script pushes `master` and the matching `vX.Y.Z` tag to `origin` and requests the GitHub Actions workflow that builds, tests, and publishes the Linux x86_64 archive. Use `./scripts/release.sh --package` to build the archive and checksum locally in `build/release-assets/`.

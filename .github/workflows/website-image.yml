@@ -1,0 +1,37 @@
+name: Publish LottieX website image
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build website image
+        run: docker build --target website --tag lottiex-website .
+      - name: Verify website container
+        shell: bash
+        run: |
+          container=$(docker run --detach --publish 127.0.0.1:8080:8080 lottiex-website)
+          trap 'docker rm --force "$container" >/dev/null' EXIT
+
+          url=http://127.0.0.1:8080
+          curl --fail --silent --show-error --retry 5 --retry-connrefused --retry-delay 1 --max-time 5 "$url/" | grep -F '<title>LottieX</title>'
+          curl --fail --silent --show-error --max-time 5 --output /dev/null "$url/install.sh"
+      - name: Publish website image to GHCR
+        shell: bash
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          image=ghcr.io/${GITHUB_REPOSITORY,,}-website:latest
+          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          docker tag lottiex-website "$image"
+          docker push "$image"

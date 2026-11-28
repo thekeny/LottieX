@@ -85,7 +85,7 @@ else
         (cd -- "$download_dir" && sha256sum -c --strict SHA256SUMS)
         tar -xzf "$download_dir/$archive" -C "$download_dir" lttx
         binary=$download_dir/lttx
-        "$binary" info >/dev/null || fail 'the release binary could not run on this system'
+        "$binary" help >/dev/null || fail 'the release binary could not run on this system'
     else
         printf 'Downloading LottieX sources from GitHub...\n'
         curl -fsSL https://codeload.github.com/thekeny/LottieX/tar.gz/refs/heads/master \
@@ -112,5 +112,5 @@ case ":${PATH:-}:" in
         printf 'export PATH=%q:"$PATH"\n' "$bin_dir"
         ;;
 esac
-printf 'Try: lttx info\n'
+printf 'Try: lttx help\n'
 printf 'Run from a directory containing lottiex.json, or use lttx run --config /path/to/lottiex.json\n'
