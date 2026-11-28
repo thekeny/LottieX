@@ -13,12 +13,14 @@
 #include <unistd.h>
 
 constexpr std::string_view init_usage = "init [--root PATH] [--api URL] [--strip-prefix]";
+constexpr std::string_view explain_usage = "explain 'METHOD /path?query' [--config PATH]";
 
 void print_help() {
     std::cout << "LottieX " << lottiex::VERSION << "\nUsage: lttx <command>\n"
               << "  " << init_usage << "   Create lottiex.json\n"
               << "  run [--config PATH]   Start HTTP server\n"
               << "  check [--config PATH] Validate configuration\n"
+              << "  " << explain_usage << "   Explain request routing\n"
               << "  info                  Show build and project information\n"
               << "  help                  Show help\n";
 }
@@ -199,6 +201,65 @@ void init_config(int argc, char* argv[]) {
     std::cout << "Created lottiex.json\n";
 }
 
+void explain_request(const lottiex::ServerConfig& config, std::string_view request) {
+    const auto separator = request.find(' ');
+    if (separator == 0 || separator == std::string_view::npos || separator + 1 == request.size()) {
+        throw std::runtime_error("Expected: lttx " + std::string(explain_usage));
+    }
+
+    const auto method = request.substr(0, separator);
+    const std::string target(request.substr(separator + 1));
+    if (!httplib::detail::fields::is_request_target(target) || target.find('#') != std::string::npos ||
+        (!lottiex::allows_method(method, true) && method != "CONNECT" && method != "TRACE" && method != "PRI")) {
+        std::cout << "400 Bad Request: invalid method or request target\n";
+        return;
+    }
+
+    if (target.size() > config.max_target_bytes) {
+        std::cout << "414 URI Too Long: request target exceeds server.max_target_bytes\n";
+        return;
+    }
+
+    const auto* route = lottiex::match_route(config.routes, target);
+    const bool proxy = lottiex::is_proxy_route(route);
+    if (route) {
+        std::cout << "Rule: " << (route->exact ? "exact " : "prefix ") << route->path
+                  << " -> " << (proxy ? "proxy" : "static") << '\n';
+    } else {
+        std::cout << "Rule: default static\n";
+    }
+
+    if (!lottiex::allows_method(method, proxy)) {
+        std::cout << "405 Method Not Allowed: method is not allowed for this route\n";
+        return;
+    }
+
+    std::string decoded;
+    if (!lottiex::decode_path(target, decoded)) {
+        std::cout << "400 Bad Request: invalid request path\n";
+        return;
+    }
+
+    if (proxy) {
+        const auto& upstream = config.upstreams.at(route->upstream);
+        std::string origin = "http://";
+        origin += upstream.host.find(':') == std::string::npos ? upstream.host : "[" + upstream.host + "]";
+        if (upstream.port != 80) origin += ':' + std::to_string(upstream.port);
+
+        std::cout << "Upstream: " << route->upstream << " (" << origin << ")\n"
+                  << "URL: " << origin << lottiex::upstream_target(*route, target) << '\n';
+        return;
+    }
+
+    const auto result = lottiex::resolve_static(config, decoded);
+    if (const auto* failure = std::get_if<lottiex::StaticFailure>(&result)) {
+        std::cout << failure->status << ' ' << httplib::status_message(failure->status)
+                  << ": " << failure->reason << '\n';
+    } else {
+        std::cout << "File: " << std::get<lottiex::ResolvedStaticFile>(result).path.string() << '\n';
+    }
+}
+
 int main(int argc, char* argv[]) {
     try {
         const std::string command = argc > 1 ? argv[1] : "help";
@@ -217,20 +278,28 @@ int main(int argc, char* argv[]) {
             return 0;
         }
 
-        if (command != "run" && command != "check") {
+        const bool explain = command == "explain";
+        if (command != "run" && command != "check" && !explain) {
             throw std::runtime_error("Unknown command; use lttx help");
         }
 
         std::string path = "lottiex.json";
-        if (argc == 4 && std::string(argv[2]) == "--config") {
-            path = argv[3];
-        } else if (argc != 2) {
-            throw std::runtime_error("Expected: lttx " + command + " [--config PATH]");
+        const int config_option = explain ? 3 : 2;
+        if (argc == config_option + 2 && std::string_view(argv[config_option]) == "--config") {
+            path = argv[config_option + 1];
+        } else if (argc != config_option) {
+            const std::string usage = explain ? std::string(explain_usage) : command + " [--config PATH]";
+            throw std::runtime_error("Expected: lttx " + usage);
         }
 
         auto config = lottiex::load_config(path);
         if (command == "check") {
             std::cout << "Configuration OK\n";
+            return 0;
+        }
+
+        if (explain) {
+            explain_request(config, argv[2]);
             return 0;
         }
 

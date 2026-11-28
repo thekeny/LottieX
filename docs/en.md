@@ -65,7 +65,7 @@ The online installer downloads the latest GitHub Release on x86_64, checks its S
 
 Choose another prefix with `./scripts/install.sh --prefix /absolute/path` or the `PREFIX` environment variable. The executable goes into its `bin/` directory. Run the installer again to update. Remove the installed `bin/lttx` file to uninstall.
 
-Use `lttx` from any directory. The `run` and `check` commands require a local `lottiex.json` or `--config /path/to/lottiex.json`. To try the demo, get `lottiex.json` and `public/` from the checkout or the [latest release archive](https://github.com/thekeny/LottieX/releases/latest).
+Use `lttx` from any directory. The `run`, `check` and `explain` commands require a local `lottiex.json` or `--config /path/to/lottiex.json`. To try the demo, get `lottiex.json` and `public/` from the checkout or the [latest release archive](https://github.com/thekeny/LottieX/releases/latest).
 
 With curl and a custom prefix:
 
@@ -102,6 +102,7 @@ Running `make` without a target builds release mode. Object files live in `build
 lttx init [--root PATH] [--api URL] [--strip-prefix]
 lttx run [--config PATH]
 lttx check [--config PATH]
+lttx explain 'METHOD /path?query' [--config PATH]
 lttx info
 lttx help
 ```
@@ -111,6 +112,7 @@ lttx help
 | `init` | Create `lottiex.json` in the current directory. Exit with an error if the path already exists |
 | `run` | Load configuration, bind the socket and start the server |
 | `check` | Read JSON, validate fields and the static root; print `Configuration OK` |
+| `explain` | Show the matching rule, upstream URL, static file or reason for a 404 |
 | `info` | Show the version, build mode, platform, license and project links alongside an ASCII axolotl |
 | `help` | Print usage; also shown when invoked without arguments |
 
@@ -118,14 +120,17 @@ lttx help
 
 `lttx init --api http://127.0.0.1:8000` also proxies `/api` and its subpaths. The API URL must be an `http://` origin, with an optional port. The upstream receives `/api/users` as `/api/users` by default. Add `--strip-prefix` alongside `--api` to send `/users` instead. The query string is preserved in both cases.
 
-`--config PATH` is available only for `run` and `check`. Without it, the CLI looks for `lottiex.json` in the current working directory. A relative `PATH` is also resolved from the working directory.
+`run`, `check` and `explain` accept `--config PATH`. Without it, the CLI looks for `lottiex.json` in the current working directory. A relative `PATH` is also resolved from the working directory.
 
 ```bash
 lttx check --config /srv/demo/lottiex.json
 lttx run --config /srv/demo/lottiex.json
+lttx explain 'GET /api/users?limit=10' --config /srv/demo/lottiex.json
 ```
 
 Successful CLI completion returns exit code `0`; an error returns `1` and writes `lttx: ...` to stderr. `check` does not open a listening socket or verify that the port is available.
+
+`explain` takes the method and request target as one quoted argument. It resolves the request locally without binding a socket or contacting the upstream. A routing result such as 404 still exits with code `0`.
 
 Validation errors show the field path and what it accepts, for example `server.port (expected an integer from 1 to 65535)`. Array indices start at zero. A JSON syntax error uses `$` for the document and reports the byte position.
 

@@ -74,6 +74,8 @@ def test_init(root):
         "static": {"enabled": True, "root": "./public", "index": "index.html"},
     }
     cli("check", cwd=root)
+    output = cli("explain", "GET /?v=1", cwd=root).stdout.splitlines()
+    assert output == ["Rule: default static", f"File: {root / 'public/index.html'}"]
 
     result = cli("init", "--api", "http://127.0.0.1:8000", cwd=root, success=False)
     assert "already exists" in result.stderr
@@ -134,6 +136,7 @@ def test_config_errors(config, settings):
 def main():
     help_output = cli("help").stdout
     assert "Usage:" in help_output and "  info " in help_output and "  init " in help_output
+    assert "  explain " in help_output
 
     info = cli("info").stdout
     assert "LottieX" in info and "Version:" in info
@@ -145,6 +148,7 @@ def main():
     cli("info", "extra", success=False)
     cli("unknown", success=False)
     cli("run", "--config", success=False)
+    cli("explain", success=False)
 
     with tempfile.TemporaryDirectory() as directory:
         root = Path(directory)
@@ -171,6 +175,7 @@ def main():
         (public / "inside").symlink_to(public / "sub", target_is_directory=True)
         (public / "outside-index").mkdir()
         (public / "outside-index" / "index.html").symlink_to(root / "secret")
+        (public / "no-index").mkdir()
 
         with socket.socket() as probe:
             probe.bind(("127.0.0.1", 0))
@@ -202,6 +207,7 @@ def main():
         test_config_errors(config, settings)
         save()
         cli("check", "--config", config)
+        cli("explain", "GET", "--config", config, success=False)
 
         with running(config, "127.0.0.1", port) as process:
             cli("run", "--config", config, success=False)  # Occupied port
@@ -219,6 +225,14 @@ def main():
             assert request("/inside/")[2] == b"nested"
             assert request("/%252e%252e/literal.txt")[2] == b"decoded once"
 
+            for target, method, file in (
+                ("/?x=1", "GET", "index.html"),
+                ("/inside/", "HEAD", "sub/index.html"),
+                ("/%252e%252e/literal.txt", "GET", "%2e%2e/literal.txt")
+            ):
+                output = cli("explain", f"{method} {target}", "--config", config).stdout.splitlines()
+                assert output == ["Rule: default static", f"File: {public / file}"]
+
             assert request("/large.bin")[2] == large
             status, headers, body = request("/large.bin", method="HEAD")
             assert status == 200 and f"Content-Length: {len(large)}".encode() in headers and not body
@@ -227,22 +241,27 @@ def main():
             status, headers, body = request("/empty.txt")
             assert status == 200 and b"Content-Length: 0" in headers and not body
 
-            for path in (
-                "/missing",
-                "/../secret",
-                "/%2e%2e/secret",
-                "/escape",
-                "/outside/secret",
-                "/outside-index/",
+            for path, reason in (
+                ("/missing", "path does not exist"),
+                ("/../secret", "parent traversal"),
+                ("/%2e%2e/secret", "parent traversal"),
+                ("/escape", "path is outside the static root"),
+                ("/outside/secret", "path is outside the static root"),
+                ("/outside-index/", "directory index is outside the static root"),
+                ("/no-index/", "directory index does not exist")
             ):
                 assert request(path)[0] == 404, path
+                output = cli("explain", f"GET {path}", "--config", config).stdout
+                assert "404 Not Found:" in output and reason in output
 
             for path in ("/%zz", "/%00", "/%5csecret", "/%"):
                 assert request(path)[0] == 400, path
+                assert "400 Bad Request:" in cli("explain", f"GET {path}", "--config", config).stdout
 
             for method in ("POST", "PUT", "DELETE", "OPTIONS", "PATCH", "TRACE"):
                 status, headers, _ = request(method=method)
                 assert status == 405 and b"Allow: GET, HEAD" in headers, method
+                assert "405 Method Not Allowed:" in cli("explain", f"{method} /", "--config", config).stdout
 
             assert request(raw=b"GET / HTTP/1.1\r\n\r\n")[0] == 400
             assert request(raw=b"GET / HTTP/1.1\r\nHost: a\r\nHost: b\r\n\r\n")[0] == 400
@@ -260,6 +279,8 @@ def main():
         save()
         with running(config, "127.0.0.1", port):
             assert request()[2] == b"custom index"
+            output = cli("explain", "GET /", "--config", config).stdout
+            assert f"File: {public / 'custom.html'}\n" in output
 
         settings["server"].update(workers=1, queue=1)
         save()
@@ -291,6 +312,8 @@ def main():
             assert request()[0] == 404
             assert request(method="HEAD")[0::2] == (404, b"")
             assert request(method="POST")[0] == 405
+            output = cli("explain", "HEAD /", "--config", config).stdout
+            assert "404 Not Found: static serving is disabled" in output
 
         settings["static"]["index"] = "index.html"
         settings["server"]["host"] = "::1"

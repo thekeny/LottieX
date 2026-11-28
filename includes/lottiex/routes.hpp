@@ -198,7 +198,8 @@ inline std::vector<Route> load_routes(const Json& json, const std::map<std::stri
     return routes;
 }
 
-inline const Route* match_route(const std::vector<Route>& routes, std::string_view path) {
+inline const Route* match_route(const std::vector<Route>& routes, std::string_view target) {
+    const auto path = target.substr(0, target.find('?'));
     for (const auto& route : routes) {
         if (path == route.path) return &route;
         if (!route.exact && (route.path == "/" ||
@@ -208,6 +209,16 @@ inline const Route* match_route(const std::vector<Route>& routes, std::string_vi
     }
 
     return nullptr;
+}
+
+inline bool is_proxy_route(const Route* route) {
+    return route && !route->upstream.empty();
+}
+
+inline bool allows_method(std::string_view method, bool proxy) {
+    return method == "GET" || method == "HEAD" ||
+           (proxy && (method == "POST" || method == "PUT" || method == "PATCH" ||
+                      method == "DELETE" || method == "OPTIONS"));
 }
 
 }

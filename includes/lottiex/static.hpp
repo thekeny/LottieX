@@ -13,6 +13,7 @@
 #include <cerrno>
 #include <limits>
 #include <memory>
+#include <variant>
 
 namespace lottiex {
 
@@ -39,6 +40,17 @@ struct StaticFile {
     ~StaticFile() { if (fd >= 0) close(fd); }
 };
 
+struct ResolvedStaticFile {
+    std::filesystem::path path;
+    std::shared_ptr<StaticFile> file;
+    std::size_t size;
+};
+
+struct StaticFailure {
+    int status;
+    std::string_view reason;
+};
+
 inline std::filesystem::path canonical_file_path(const std::filesystem::path& path) {
     std::error_code error;
     auto result = std::filesystem::canonical(path, error);
@@ -47,46 +59,60 @@ inline std::filesystem::path canonical_file_path(const std::filesystem::path& pa
     return result;
 }
 
+inline std::variant<ResolvedStaticFile, StaticFailure>
+resolve_static(const ServerConfig& config, std::string_view decoded) {
+    if (!config.static_enabled) return StaticFailure{404, "static serving is disabled"};
+
+    const std::filesystem::path relative(decoded.substr(1));
+
+    for (const auto& part : relative) {
+        if (part != "." && part.native().starts_with('.')) {
+            return StaticFailure{404, "path contains a hidden component or parent traversal"};
+        }
+    }
+
+    auto path = canonical_file_path(config.root / relative);
+    if (path.empty()) return StaticFailure{404, "path does not exist"};
+    if (!inside_root(config.root, path)) return StaticFailure{404, "path is outside the static root"};
+
+    auto status = std::filesystem::status(path);
+    if (std::filesystem::is_directory(status)) {
+        path = canonical_file_path(path / config.index);
+        if (path.empty()) return StaticFailure{404, "directory index does not exist"};
+        if (!inside_root(config.root, path)) return StaticFailure{404, "directory index is outside the static root"};
+
+        status = std::filesystem::status(path);
+    }
+
+    if (path == config.source) return StaticFailure{404, "path is the active configuration file"};
+    if (!inside_root(config.root, path, true)) return StaticFailure{404, "resolved path contains a hidden component"};
+    if (!std::filesystem::is_regular_file(status)) return StaticFailure{404, "path is not a regular file"};
+
+    auto file = std::make_shared<StaticFile>();
+    file->fd = open(path.c_str(), O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK);
+    if (file->fd < 0) return StaticFailure{500, "cannot open the static file"};
+
+    struct stat opened{};
+    if (fstat(file->fd, &opened) != 0 || opened.st_size < 0 ||
+        static_cast<std::uintmax_t>(opened.st_size) > std::numeric_limits<std::size_t>::max()) {
+        return StaticFailure{500, "cannot determine the static file size"};
+    }
+    if (!S_ISREG(opened.st_mode)) return StaticFailure{404, "path is not a regular file"};
+
+    return ResolvedStaticFile{std::move(path), std::move(file), static_cast<std::size_t>(opened.st_size)};
+}
+
 inline void serve_static(const ServerConfig& config, std::string_view decoded, const httplib::Request& request,
                          httplib::Response& response, Connection& connection) {
-    if (!config.static_enabled) return respond(response, 404);
-
     try {
-        const std::filesystem::path relative(decoded.substr(1));
-
-        for (const auto& part : relative) {
-            if (part != "." && part.native().starts_with('.')) return respond(response, 404);
+        const auto result = resolve_static(config, decoded);
+        if (const auto* failure = std::get_if<StaticFailure>(&result)) {
+            return respond(response, failure->status);
         }
 
-        auto path = canonical_file_path(config.root / relative);
-        if (path.empty() || !inside_root(config.root, path)) return respond(response, 404);
-
-        auto status = std::filesystem::status(path);
-        if (std::filesystem::is_directory(status)) {
-            path = canonical_file_path(path / config.index);
-            if (path.empty() || !inside_root(config.root, path)) return respond(response, 404);
-
-            status = std::filesystem::status(path);
-        }
-
-        if (path == config.source || !std::filesystem::is_regular_file(status) ||
-            !inside_root(config.root, path, true)) {
-            return respond(response, 404);
-        }
-
-        auto file = std::make_shared<StaticFile>();
-        file->fd = open(path.c_str(), O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK);
-        if (file->fd < 0) return respond(response, 500);
-
-        struct stat opened{};
-        if (fstat(file->fd, &opened) != 0 || opened.st_size < 0 ||
-            static_cast<std::uintmax_t>(opened.st_size) > std::numeric_limits<std::size_t>::max()) {
-            return respond(response, 500);
-        }
-        if (!S_ISREG(opened.st_mode)) return respond(response, 404);
-
+        const auto& [path, file, size] = std::get<ResolvedStaticFile>(result);
         response.status = 200;
-        response.set_content_provider(static_cast<std::size_t>(opened.st_size), mime_type(path.extension().string()),
+        response.set_content_provider(size, mime_type(path.extension().string()),
             [file, &connection](std::size_t offset, std::size_t length, httplib::DataSink& sink) {
                 std::array<char, 65536> chunk;
                 const auto limit = std::min(length, chunk.size());
@@ -103,7 +129,7 @@ inline void serve_static(const ServerConfig& config, std::string_view decoded, c
                 return true;
             });
 
-        if (opened.st_size > 0 && request.method == "GET" && request.ranges.empty()) {
+        if (size > 0 && request.method == "GET" && request.ranges.empty()) {
             connection.stream.coalesce_header();
         }
     } catch (const std::filesystem::filesystem_error& error) {

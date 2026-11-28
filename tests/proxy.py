@@ -180,20 +180,30 @@ def test_config(config, settings):
     cli("check", "--config", config)
 
 
-def test_requests(port):
-    for path, expected in (
-        ("/api?x=1&x=%2f&empty=", ("api", "/?x=1&x=%2f&empty=")),
-        ("/api/a%20b/%252F", ("api", "/a%20b/%252F")),
-        ("/api/status", ("frontend", "/api/status")),
-        ("/apix", ("frontend", "/apix")),
-        ("/_next/static/main.js", ("frontend", "/_next/static/main.js"))
+def test_requests(port, config, origins):
+    for path, rule, expected in (
+        ("/api?x=1&x=%2f&empty=", "prefix /api", ("api", "/?x=1&x=%2f&empty=")),
+        ("/api/a%20b/%252F", "prefix /api", ("api", "/a%20b/%252F")),
+        ("/api/status", "exact /api/status", ("frontend", "/api/status")),
+        ("/apix", "prefix /", ("frontend", "/apix")),
+        ("/_next/static/main.js", "prefix /", ("frontend", "/_next/static/main.js"))
     ):
         status, _, body = request(port, path)
         payload = json.loads(body)
         assert status == 200
         assert (payload["upstream"], payload["target"]) == expected
 
+        output = cli("explain", f"GET {path}", "--config", config).stdout.splitlines()
+        origin = origins[payload["upstream"]]
+        assert output == [
+            f"Rule: {rule} -> proxy",
+            f"Upstream: {payload['upstream']} ({origin})",
+            f"URL: {origin}{payload['target']}"
+        ]
+
     assert request(port, "/asset.txt")[2] == b"asset"
+    output = cli("explain", "GET /asset.txt", "--config", config).stdout.splitlines()
+    assert output == ["Rule: exact /asset.txt -> static", f"File: {config.parent / 'asset.txt'}"]
     status, headers, _ = request(port, "/asset.txt", "POST")
     assert status == 405 and headers["Allow"] == "GET, HEAD"
 
@@ -259,7 +269,9 @@ def test_requests(port):
     ):
         assert raw_request(port, base + headers + b"\r\n")[0] == status
 
-    assert request(port, "/api/" + "a" * 150)[0] == 414
+    long_target = "/api/" + "a" * 150
+    assert request(port, long_target)[0] == 414
+    assert cli("explain", f"GET {long_target}", "--config", config).stdout.startswith("414 URI Too Long:")
     assert request(port, "/api/echo", "POST", b"x" * 4097)[0] == 413
 
     status, _, _ = raw_request(
@@ -394,11 +406,14 @@ def main():
         }
 
         test_config(config, settings)
+        output = cli("explain", "GET /api", "--config", config).stdout
+        assert f"URL: http://localhost:{api_port}/\n" in output
+
         with running(config, "127.0.0.1", port):
             assert request(port, "/api")[0] == 502
 
             with upstream("api", api_port):
-                test_requests(port)
+                test_requests(port, config, settings["upstreams"])
 
             assert request(port, "/api")[0] == 502
             with upstream("api", api_port):
@@ -413,6 +428,8 @@ def main():
         with running(config, "127.0.0.1", port):
             assert request(port, "/.env")[0] == 404
             assert request(port, "/proxy.json")[0] == 404
+            output = cli("explain", "GET /proxy.json", "--config", config).stdout
+            assert "404 Not Found: path is the active configuration file" in output
 
         settings["routes"] = [
             {"path": "/", "match": "prefix", "action": "proxy", "upstream": "frontend"}

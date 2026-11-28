@@ -119,20 +119,15 @@ class Server {
 
         if (header_bytes > config.max_header_bytes) return respond(response, 431);
 
-        const auto target = std::string_view(request.target).substr(0, request.target.find('?'));
-        const auto* route = match_route(config.routes, target);
-        const bool proxy = route && !route->upstream.empty();
+        const auto* route = match_route(config.routes, request.target);
+        const bool proxy = is_proxy_route(route);
 
         if (!proxy && (request.has_header("Transfer-Encoding") ||
             (request.has_header("Content-Length") && request.get_header_value("Content-Length") != "0"))) {
             return respond(response, 400);
         }
 
-        const bool read = request.method == "GET" || request.method == "HEAD";
-        const bool api_method = request.method == "POST" || request.method == "PUT" ||
-            request.method == "PATCH" || request.method == "DELETE" || request.method == "OPTIONS";
-
-        if (!read && !(proxy && api_method)) {
+        if (!allows_method(request.method, proxy)) {
             response.set_header("Allow", proxy ? "GET, HEAD, POST, PUT, PATCH, DELETE, OPTIONS" : "GET, HEAD");
             return respond(response, 405);
         }
@@ -165,9 +160,7 @@ public:
         server.set_request_setup([this](httplib::Request& request) {
             if (request.ranges.empty()) return;
 
-            const auto target = std::string_view(request.target).substr(0, request.target.find('?'));
-            const auto* route = match_route(config.routes, target);
-            if (route && !route->upstream.empty()) request.ranges.clear();
+            if (is_proxy_route(match_route(config.routes, request.target))) request.ranges.clear();
         });
 
         server.set_pre_routing_handler([this](const httplib::Request& request, httplib::Response& response) {
