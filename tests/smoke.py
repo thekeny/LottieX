@@ -3,6 +3,7 @@
 import concurrent.futures
 from contextlib import contextmanager
 import json
+import os
 from pathlib import Path
 import signal
 import socket
@@ -15,35 +16,33 @@ from common import BINARY, cli
 
 @contextmanager
 def running(config, host, port):
-    process = subprocess.Popen(
-        [BINARY, "run", "--config", config],
-        stdout=subprocess.DEVNULL
-    )
+    with tempfile.TemporaryFile() as log:
+        process = subprocess.Popen([BINARY, "run", "--config", config], stdout=log)
+        ready = f" listening on {host}:{port}\n".encode()
 
-    try:
-        for _ in range(100):
-            try:
-                with socket.create_connection((host, port), timeout=.1):
-                    break
-            except OSError:
+        try:
+            # A readiness connection can consume the only slot in the queue.
+            for _ in range(100):
                 if process.poll() is not None:
                     raise RuntimeError("Server exited at startup")
+                if ready in os.pread(log.fileno(), 4096, 0):
+                    break
                 time.sleep(.05)
-        else:
-            raise RuntimeError("Server did not start")
+            else:
+                raise RuntimeError("Server did not start")
 
-        yield process
-    finally:
-        if process.poll() is None:
-            process.send_signal(signal.SIGTERM)
-            try:
-                process.wait(timeout=35)
-            except subprocess.TimeoutExpired:
-                process.kill()
-                process.wait()
-                raise
+            yield process
+        finally:
+            if process.poll() is None:
+                process.send_signal(signal.SIGTERM)
+                try:
+                    process.wait(timeout=35)
+                except subprocess.TimeoutExpired:
+                    process.kill()
+                    process.wait()
+                    raise
 
-        assert process.returncode == 0, process.returncode
+            assert process.returncode == 0, process.returncode
 
 
 def receive(client):
