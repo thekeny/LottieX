@@ -1,0 +1,2 @@
+CompileFlags:
+  Add: [-std=c++20, -pthread, -Iincludes, -I../includes, -I../../includes]
