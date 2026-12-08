@@ -249,9 +249,9 @@ def main():
     if args.requests < 1:
         parser.error("--requests must be positive")
 
-    info = subprocess.check_output([BINARY, "info"], text=True)
-    version = re.search(r"Version:\s+(\S+)", info).group(1)
-    build = re.search(r"Build:\s+(\S+)", info).group(1)
+    fetch = subprocess.check_output([BINARY, "fetch"], text=True)
+    version = re.search(r"Version:\s+(\S+)", fetch).group(1)
+    build = re.search(r"Build:\s+(\S+)", fetch).group(1)
     nginx_version = subprocess.check_output(
         [args.nginx, "-v"], stderr=subprocess.STDOUT, text=True
     ).strip().removeprefix("nginx version: ")

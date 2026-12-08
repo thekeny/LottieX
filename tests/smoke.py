@@ -134,17 +134,17 @@ def test_config_errors(config, settings):
 
 def main():
     help_output = cli("help").stdout
-    assert "Usage:" in help_output and "  info " in help_output and "  init " in help_output
+    assert "Usage:" in help_output and "  fetch " in help_output and "  init " in help_output
     assert "  explain " in help_output
 
-    info = cli("info").stdout
-    assert "LottieX" in info and "Version:" in info
-    assert "https://lottiex.ru" in info
-    assert "https://github.com/thekeny/LottieX" in info
-    assert "\x1b" not in info
+    fetch = cli("fetch").stdout
+    assert "LottieX" in fetch and "Version:" in fetch
+    assert "https://lottiex.ru" in fetch
+    assert "https://github.com/thekeny/LottieX" in fetch
+    assert "\x1b" not in fetch
 
     cli("version", success=False)
-    cli("info", "extra", success=False)
+    cli("fetch", "extra", success=False)
     cli("unknown", success=False)
     cli("run", "--config", success=False)
     cli("explain", success=False)
@@ -163,6 +163,7 @@ def main():
 
         (public / "%2e%2e").mkdir()
         (public / "%2e%2e" / "literal.txt").write_bytes(b"decoded once")
+        (public / "hash#name.txt").write_bytes(b"hash")
 
         (public / "sub").mkdir()
         (public / "sub" / "index.html").write_bytes(b"nested")
@@ -223,11 +224,13 @@ def main():
             assert request("/sub/")[2] == b"nested"
             assert request("/inside/")[2] == b"nested"
             assert request("/%252e%252e/literal.txt")[2] == b"decoded once"
+            assert request("/hash%23name.txt")[2] == b"hash"
 
             for target, method, file in (
                 ("/?x=1", "GET", "index.html"),
                 ("/inside/", "HEAD", "sub/index.html"),
-                ("/%252e%252e/literal.txt", "GET", "%2e%2e/literal.txt")
+                ("/%252e%252e/literal.txt", "GET", "%2e%2e/literal.txt"),
+                ("/hash%23name.txt", "GET", "hash#name.txt")
             ):
                 output = cli("explain", f"{method} {target}", "--config", config).stdout.splitlines()
                 assert output == ["Rule: default static", f"File: {public / file}"]
@@ -236,6 +239,12 @@ def main():
             status, headers, body = request("/large.bin", method="HEAD")
             assert status == 200 and f"Content-Length: {len(large)}".encode() in headers and not body
             assert b"Content-Type: application/octet-stream" in headers
+
+            status, headers, body = request(raw=(
+                b"GET /large.bin HTTP/1.1\r\nHost: localhost\r\nRange: bytes=0-9\r\n\r\n"
+            ))
+            assert status == 206 and body == large[:10]
+            assert f"Content-Range: bytes 0-9/{len(large)}".encode() in headers
 
             status, headers, body = request("/empty.txt")
             assert status == 200 and b"Content-Length: 0" in headers and not body
@@ -263,7 +272,11 @@ def main():
                 assert "405 Method Not Allowed:" in cli("explain", f"{method} /", "--config", config).stdout
 
             assert request(raw=b"GET / HTTP/1.1\r\n\r\n")[0] == 400
+            assert request(raw=b"GET / HTTP/1.1\r\nHost:\r\n\r\n")[0] == 400
             assert request(raw=b"GET / HTTP/1.1\r\nHost: a\r\nHost: b\r\n\r\n")[0] == 400
+            assert request(raw=(
+                b"GET / HTTP/1.1\r\nHost: localhost\r\nContent-Length: 00\r\n\r\n"
+            ))[0] == 200
 
             with concurrent.futures.ThreadPoolExecutor(max_workers=8) as executor:
                 assert all(

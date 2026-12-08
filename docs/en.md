@@ -103,7 +103,7 @@ lttx init [--root PATH] [--api URL] [--strip-prefix]
 lttx run [--config PATH]
 lttx check [--config PATH]
 lttx explain 'METHOD /path?query' [--config PATH]
-lttx info
+lttx fetch
 lttx help
 ```
 
@@ -113,7 +113,7 @@ lttx help
 | `run` | Load configuration, bind the socket and start the server |
 | `check` | Read JSON, validate fields and the static root; print `Configuration OK` |
 | `explain` | Show the matching rule, upstream URL, static file or reason for a 404 |
-| `info` | Show the version, build mode, platform, license and project links alongside an ASCII axolotl |
+| `fetch` | Show the version, build mode, platform, license and project links alongside an ASCII axolotl |
 | `help` | Print usage; also shown when invoked without arguments |
 
 `lttx init` sets the listener to `127.0.0.1:8080` and the static root to `./public` with `index.html` as the directory index. Use `--root PATH` to select another static directory. Create or populate that directory before running `check` or `run`.
