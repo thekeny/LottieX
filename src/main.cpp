@@ -23,7 +23,7 @@ void print_help() {
             << "  run [--config PATH]   Start HTTP server\n"
             << "  check [--config PATH] Validate configuration\n"
             << "  " << explain_usage << "   Explain request routing\n"
-            << "  info                  Show build and project information\n"
+            << "  fetch                 Show build and project information\n"
             << "  help                  Show help\n";
 }
 
@@ -89,7 +89,7 @@ static std::string platform_name() {
   return name.empty() ? "Linux" : name;
 }
 
-void print_info() {
+void print_fetch() {
 #ifdef NDEBUG
   constexpr std::string_view build = "Release";
 #else
@@ -305,8 +305,10 @@ int main(int argc, char *argv[]) {
       return 0;
     }
 
-    if (command == "info" && argc == 2) {
-      print_info();
+    if (command == "fetch") {
+      if (argc != 2)
+        throw std::runtime_error("Expected: lttx fetch");
+      print_fetch();
       return 0;
     }
 

@@ -90,7 +90,7 @@ Fields in the example are required. Routing and server limits are optional. See 
 | `lttx run [--config PATH]` | Start the server |
 | `lttx check [--config PATH]` | Validate configuration |
 | `lttx explain 'GET /api/users?limit=10' [--config PATH]` | Show the matching rule, upstream URL, static file or reason for a 404 without starting the server |
-| `lttx info` | Show the version, build mode, platform, license and project links alongside an ASCII axolotl |
+| `lttx fetch` | Show the version, build mode, platform, license and project links alongside an ASCII axolotl |
 | `lttx help` | Show usage; also displayed when invoked without arguments |
 | `make release` | Build with `-O2 -DNDEBUG` |
 | `make debug` | Build with `-O0 -g` |
