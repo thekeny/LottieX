@@ -237,6 +237,12 @@ def main():
             assert status == 200 and f"Content-Length: {len(large)}".encode() in headers and not body
             assert b"Content-Type: application/octet-stream" in headers
 
+            status, headers, body = request(raw=(
+                b"GET /large.bin HTTP/1.1\r\nHost: localhost\r\nRange: bytes=0-9\r\n\r\n"
+            ))
+            assert status == 206 and body == large[:10]
+            assert f"Content-Range: bytes 0-9/{len(large)}".encode() in headers
+
             status, headers, body = request("/empty.txt")
             assert status == 200 and b"Content-Length: 0" in headers and not body
 

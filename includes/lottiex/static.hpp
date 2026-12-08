@@ -135,7 +135,7 @@ inline void serve_static(const ServerConfig &config, std::string_view decoded,
     }
 
     const auto &[path, file, size] = std::get<ResolvedStaticFile>(result);
-    response.status = 200;
+    response.status = request.ranges.empty() || size == 0 ? 200 : 206;
     response.set_content_provider(
         size, mime_type(path.extension().string()),
         [file, &connection](std::size_t offset, std::size_t length,
