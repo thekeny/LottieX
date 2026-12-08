@@ -163,6 +163,7 @@ def main():
 
         (public / "%2e%2e").mkdir()
         (public / "%2e%2e" / "literal.txt").write_bytes(b"decoded once")
+        (public / "hash#name.txt").write_bytes(b"hash")
 
         (public / "sub").mkdir()
         (public / "sub" / "index.html").write_bytes(b"nested")
@@ -223,11 +224,13 @@ def main():
             assert request("/sub/")[2] == b"nested"
             assert request("/inside/")[2] == b"nested"
             assert request("/%252e%252e/literal.txt")[2] == b"decoded once"
+            assert request("/hash%23name.txt")[2] == b"hash"
 
             for target, method, file in (
                 ("/?x=1", "GET", "index.html"),
                 ("/inside/", "HEAD", "sub/index.html"),
-                ("/%252e%252e/literal.txt", "GET", "%2e%2e/literal.txt")
+                ("/%252e%252e/literal.txt", "GET", "%2e%2e/literal.txt"),
+                ("/hash%23name.txt", "GET", "hash#name.txt")
             ):
                 output = cli("explain", f"{method} {target}", "--config", config).stdout.splitlines()
                 assert output == ["Rule: default static", f"File: {public / file}"]

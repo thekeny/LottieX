@@ -184,6 +184,7 @@ def test_requests(port, config, origins):
     for path, rule, expected in (
         ("/api?x=1&x=%2f&empty=", "prefix /api", ("api", "/?x=1&x=%2f&empty=")),
         ("/api/a%20b/%252F", "prefix /api", ("api", "/a%20b/%252F")),
+        ("/api/a%23b", "prefix /api", ("api", "/a%23b")),
         ("/api/status", "exact /api/status", ("frontend", "/api/status")),
         ("/apix", "prefix /", ("frontend", "/apix")),
         ("/_next/static/main.js", "prefix /", ("frontend", "/_next/static/main.js"))

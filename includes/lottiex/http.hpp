@@ -56,7 +56,7 @@ inline bool decode_path(std::string_view target, std::string &path) {
       i += 2;
     }
 
-    if (c < 32 || c == 127 || c == '\\' || c == '#') {
+    if (c < 32 || c == 127 || c == '\\') {
       return false;
     }
 
