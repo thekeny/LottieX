@@ -110,6 +110,7 @@ class Server {
 
     if (request.version != "HTTP/1.1" ||
         request.get_header_value_count("Host") != 1 ||
+        request.get_header_value("Host").empty() ||
         request.get_header_value_count("Content-Length") > 1 ||
         (request.has_header("Transfer-Encoding") &&
          request.has_header("Content-Length"))) {
@@ -132,7 +133,7 @@ class Server {
 
     if (!proxy && (request.has_header("Transfer-Encoding") ||
                    (request.has_header("Content-Length") &&
-                    request.get_header_value("Content-Length") != "0"))) {
+                    request.get_header_value_u64("Content-Length") != 0))) {
       return respond(response, 400);
     }
 

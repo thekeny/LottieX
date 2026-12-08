@@ -269,7 +269,11 @@ def main():
                 assert "405 Method Not Allowed:" in cli("explain", f"{method} /", "--config", config).stdout
 
             assert request(raw=b"GET / HTTP/1.1\r\n\r\n")[0] == 400
+            assert request(raw=b"GET / HTTP/1.1\r\nHost:\r\n\r\n")[0] == 400
             assert request(raw=b"GET / HTTP/1.1\r\nHost: a\r\nHost: b\r\n\r\n")[0] == 400
+            assert request(raw=(
+                b"GET / HTTP/1.1\r\nHost: localhost\r\nContent-Length: 00\r\n\r\n"
+            ))[0] == 200
 
             with concurrent.futures.ThreadPoolExecutor(max_workers=8) as executor:
                 assert all(
