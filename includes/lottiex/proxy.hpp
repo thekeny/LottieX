@@ -99,9 +99,12 @@ inline httplib::Headers proxy_request_headers(const ServerConfig &config,
   std::string peer;
   int peer_port = 0;
   connection.stream.get_remote_ip_and_port(peer, peer_port);
+  const auto canonical_peer = httplib::detail::canonical_ip(peer);
   const bool trusted =
-      std::find(config.trusted_proxies.begin(), config.trusted_proxies.end(),
-                peer) != config.trusted_proxies.end();
+      std::any_of(config.trusted_proxies.begin(), config.trusted_proxies.end(),
+                  [&canonical_peer](const std::string &proxy) {
+                    return httplib::detail::canonical_ip(proxy) == canonical_peer;
+                  });
   auto scheme = "http";
 
   if (trusted) {
@@ -112,7 +115,7 @@ inline httplib::Headers proxy_request_headers(const ServerConfig &config,
     }
 
     if (request.get_header_value_count("X-Forwarded-Proto") == 1 &&
-        request.get_header_value("X-Forwarded-Proto") == "https")
+        lower(request.get_header_value("X-Forwarded-Proto")) == "https")
       scheme = "https";
   }
 

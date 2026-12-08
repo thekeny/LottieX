@@ -423,7 +423,7 @@ def main():
         with upstream("api", api_port) as api, running(config, "127.0.0.1", port) as process:
             test_streams(port, api, process)
 
-        settings["server"]["trusted_proxies"] = ["127.0.0.1"]
+        settings["server"]["trusted_proxies"] = ["::ffff:127.0.0.1"]
         settings["routes"] = []
         config.write_text(json.dumps(settings))
         with running(config, "127.0.0.1", port):
@@ -438,7 +438,7 @@ def main():
         config.write_text(json.dumps(settings))
         with running(config, "127.0.0.1", port):
             status, _, body = request(port, "/", headers={
-                "Host": "[2001:db8::1]", "X-Forwarded-For": "192.0.2.42", "X-Forwarded-Proto": "https"
+                "Host": "[2001:db8::1]", "X-Forwarded-For": "192.0.2.42", "X-Forwarded-Proto": "HTTPS"
             })
             headers = json.loads(body)["headers"]
             assert status == 200
