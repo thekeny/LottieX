@@ -52,7 +52,7 @@ if [[ ${1:-} == --package ]]; then
     exit 0
 fi
 
-version=$(sed -n 's/^inline constexpr const char\* VERSION = "\([^"]*\)";$/\1/p' includes/lottiex/LottieX.hpp)
+version=$(sed -n 's/^inline constexpr const char[[:space:]]*\*[[:space:]]*VERSION = "\([^"]*\)";$/\1/p' includes/lottiex/LottieX.hpp)
 [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail 'could not read a valid project version'
 requested_version=${1:-$version}
 [[ ${requested_version#v} == "$version" ]] || fail "update the project version before releasing $requested_version"
