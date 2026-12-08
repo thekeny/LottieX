@@ -5,7 +5,7 @@
 
 namespace lottiex {
 
-inline constexpr const char *VERSION = "0.2.0";
+inline constexpr const char *VERSION = "0.2.1";
 
 }
 

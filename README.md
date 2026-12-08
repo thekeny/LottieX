@@ -4,7 +4,7 @@
   <p>LOTT-ee eks /ˈlɒti ɛks/</p>
   <p><strong>Route requests to your apps and serve static files from one address.</strong></p>
   <p>
-    <img src="https://img.shields.io/badge/version-0.2.0-2ea44f" alt="Version 0.2.0">
+    <img src="https://img.shields.io/badge/version-0.2.1-2ea44f" alt="Version 0.2.1">
     <img src="https://img.shields.io/badge/C%2B%2B-20-00599C?logo=cplusplus" alt="C++20">
     <img src="https://img.shields.io/badge/platform-Linux-FCC624?logo=linux&amp;logoColor=black" alt="Linux">
     <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT license"></a>

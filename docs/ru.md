@@ -27,7 +27,7 @@
 
 Готовый пример с Next.js, FastAPI и PostgreSQL запускается командой `./examples/fullstack/demo up` из корня проекта. [Инструкция к fullstack-демо](../examples/fullstack/README.md)
 
-**LottieX 0.2.0** раздаёт файлы и маршрутизирует запросы к вашим приложениям по HTTP/1.1. Для запуска по HTTP или с публичным HTTPS используйте [примеры для VM и Compose](../examples/reverse-proxy/README.md).
+**LottieX 0.2.1** раздаёт файлы и маршрутизирует запросы к вашим приложениям по HTTP/1.1. Для запуска по HTTP или с публичным HTTPS используйте [примеры для VM и Compose](../examples/reverse-proxy/README.md).
 
 Основные возможности: GET и HEAD, индексы директорий, MIME-типы, IPv4/IPv6, проверка JSON-конфигурации, потоковая отправка файлов и завершение уже принятой работы при остановке.
 
